@@ -1,4 +1,4 @@
-{% load static i18n static %}
+{% load static i18n %}
 
 <div class="mySlides w3-display-container w3-center">
      <img class="w-100" src="{% static 'images/Gomateshva.jpg' %}">
@@ -25,5 +25,21 @@
             {{mandirs.0.mandir_event.first}}
         </a>
         </h3>
+    </div>
+</div>
+
+<div class="hero-slide">
+    <img src="{% static 'images/hero-mandir-ji.jpg' %}" alt="Mandir ji">
+    <div class="hero-caption">
+        <h3>Mandir ji</h3>
+        <p>{{ mandirs.0.committee_name|default:mandirs.0.name }}</p>
+    </div>
+</div>
+
+<div class="hero-slide">
+    <img src="{% static 'images/hero-guru-ji.jpg' %}" alt="Guru ji">
+    <div class="hero-caption">
+        <h3>Guru ji</h3>
+        <p>आचार्य श्री · दर्शन एवं प्रवचन</p>
     </div>
 </div>
