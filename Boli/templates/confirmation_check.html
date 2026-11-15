@@ -1,19 +1,25 @@
-  <!-- Custom Confirmation Modal -->
-  <div id="customConfirmation" class="w3-modal">
-    <div class="w3-modal-content w3-animate-top w3-card-4">
-      <header class="w3-container w3-teal w3-center w3-padding-16">
-        <span onclick="closeConfirmationModel()" class="w3-button w3-teal w3-xlarge w3-display-topright">×</span>
-        <h2 class="w3-wide"><i class="fa fa-suitcase w3-margin-right"></i>Confirmation on Payment Details</h2>
-      </header>
-      <div class="w3-container">
-        <h2>You have selected to pay <strong>all the pending amount</strong>.</h2>
-        <h2>Total Amount: <span id="confirm_val">0</span> /- <br></h2>
-        <div style="text-align:center">
-          <h2>Do you want to proceed?</h2>
-          <button class="w3-button w3-teal w3-section" onclick="openModelBox('01', '{{total_amt}}', '{{records.0.boli_date|date}}',
-                                                'None', '{{records.0.account.pan_card}}')" id="confirmYes">Yes</button>
-          <button class="w3-button w3-red w3-section" onclick="closeConfirmationModel()" id="confirmNo">No</button>
-        </div>
-      </div>
+{% load static %}
+<link rel="stylesheet" href="{% static 'css/payment_modals.css' %}">
+<!-- Confirmation Modal -->
+<div class="modal-overlay is-hidden" id="customConfirmation">
+  <div class="modal-box modal-box--confirm">
+    <div class="modal-header">
+      <span class="modal-title">⚠️ Confirm Payment</span>
+      <button class="modal-close" onclick="closeConfirmationModel()">×</button>
+    </div>
+    <p class="confirm-text">
+      You are about to mark <strong>all pending amounts</strong> as paid.
+    </p>
+    <div class="confirm-amount">
+      ₹<span id="confirm_val">0</span>
+    </div>
+    <p class="confirm-label">Total amount</p>
+    <div class="confirm-actions">
+      <button class="btn-submit btn-submit--auto"
+        onclick="openModelBox('01','{{ total_amt }}','{{ records.0.boli_date|date }}','None','{{ records.0.account.pan_card }}')"
+        id="confirmYes">Yes, proceed</button>
+      <button class="btn-cancel btn-cancel--auto"
+        onclick="closeConfirmationModel()" id="confirmNo">Cancel</button>
     </div>
   </div>
+</div>

@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
 from __future__ import unicode_literals
 
+import uuid
+
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import models
 from django.utils.translation import gettext_lazy as _
@@ -35,3 +38,33 @@ class UserProfile(models.Model):
 
     def __str__(self):
         return self.user.username
+
+
+def profile_photo_path(instance, filename):
+    """Photos are stored under random names, so a photo's address cannot be guessed from a mobile number."""
+    return 'profile_pics/{}.jpg'.format(uuid.uuid4().hex)
+
+
+class DevoteeProfile(models.Model):
+    """
+    Extra details a devotee chooses to share: used to send birthday / anniversary greetings.
+    Everything is optional. A devotee's login (User.username) is their mobile number.
+    """
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, related_name='devotee_profile', on_delete=models.CASCADE)
+    date_of_birth = models.DateField(null=True, blank=True, verbose_name=_("date of birth"))
+    is_married = models.BooleanField(default=False, verbose_name=_("married"))
+    anniversary = models.DateField(null=True, blank=True, verbose_name=_("marriage anniversary"))
+    photo = models.ImageField(upload_to=profile_photo_path, null=True, blank=True, verbose_name=_("profile photo"))
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = _("Devotee profile")
+        verbose_name_plural = _("Devotee profiles")
+
+    def __str__(self):
+        return 'Profile of {}'.format(self.user)
+
+    def delete_photo(self):
+        """Remove the stored file (not just the database reference)."""
+        if self.photo:
+            self.photo.delete(save=False)

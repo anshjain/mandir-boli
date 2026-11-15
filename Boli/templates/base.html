@@ -1,165 +1,220 @@
-{% load static i18n static %}
+{% load static i18n %}
 <!DOCTYPE html>
-<html>
-    <title>{% block title %}Home{% endblock %} | {% trans "PunyaUday Fund" %}</title>
+<html lang="en">
+<head>
     <meta charset="UTF-8">
     <meta name="google" content="notranslate">
     <meta http-equiv="Content-Language" content="en">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="stylesheet" href="https://www.w3schools.com/w3css/4/w3.css">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Lato">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
-
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+    <title>{% block title %}Home{% endblock %} | {% if mandir.committee_name %}{{ mandir.committee_name }}{% elif mandir.name %}{{ mandir.name }}{% elif mandirs.0.committee_name %}{{ mandirs.0.committee_name }}{% else %}{{ mandirs.0.name|default:"Jain Mandir" }}{% endif %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
+    <link rel='shortcut icon' type='image/x-icon' href="{% if mandirs.0.logo %}{{ mandirs.0.logo.url }}{% else %}{% static 'images/favicon.ico' %}{% endif %}" />
     {% block extra_css %}{% endblock %}
+    <link rel="stylesheet" href="{% static 'css/base.css' %}">
+    <link rel="stylesheet" href="{% static 'css/chat_template.css' %}">
+</head>
+<body>
+{% block FBTag %}{% endblock %}
 
-    <style>
-    body {font-family: "Lato", sans-serif}
-    .mySlides {display: none}
-
-    #whatsapp {
-      margin: 0;
-      font-family: Arial, Helvetica, sans-serif;
-      background: url('https://cdn.wallpapersafari.com/54/0/HluF7g.jpg');
-    }
-
-    .speech-bubble {
-        position: relative;
-        background: #fff;
-        border-radius: .4em;
-    }
-
-    .speech-bubble:after {
-        content: '';
-        position: absolute;
-        left: 0;
-        top: 10%;
-        width: 0;
-        height: 0;
-        border: 20px solid transparent;
-        border-right-color: #fff;
-        border-left: 0;
-        border-bottom: 0;
-        margin-top: -10px;
-        margin-left: -16px;
-    }
-    .fixedButton{
-        position: fixed;
-        bottom: 0px;
-        right: 0px;
-        padding: 20px;
-    }
-    .roundedFixedBtn{
-      height: 60px;
-      line-height: 80px;
-      width: 60px;
-      font-size: 2em;
-      font-weight: bold;
-      border-radius: 50%;
-      background-color: #FFF;
-      color: white;
-      text-align: center;
-      cursor: pointer;
-    }
-    </style>
-
-    <link rel='shortcut icon' type='image/x-icon' href="{% static 'images/favicon.ico' %}" />
-    <body>
-        {% block FBTag %}{% endblock %}
-        {% include 'navbar.html' %}
-
-        <!-- Page content -->
-        <div class="w3-content" style="max-width:2000px;margin-top:46px">
-
-            <!-- Automatic Slideshow Images -->
-            <div>
-                {% if mandirs.0.get_images %}
-                    {% for img_obj in mandirs.0.get_images %}
-                        <div class="mySlides w3-display-container w3-center">
-                            <img src="{{ img_obj.image.url }}" style="width:100%;">
-                            <div class="w3-display-bottommiddle w3-container w3-text-white w3-padding-32 w3-hide-small">
-                              <h3><a href="{{img_obj.event_url}}">{{img_obj.title | safe }}</a></h3>
-                              <p><b>{{img_obj.description}}</b></p>
-                            </div>
-                        </div>
-                    {%endfor%}
-                {% else %}
-                    {% include 'banner_data.html' %}
-                {% endif %}
-            </div>
-
-            <!-- The Band Section -->
-            {% block main %}{% endblock %}
-
-        <!-- End Page Content -->
-        </div>
-        <!-- Add Google Maps -->
-        <div id="googleMap" style="height:400px;" class="w3-grayscale-max"></div>
-
-        <script src="{% static 'js/punyauday.js' %}"></script>
-
-        <script>
-        carousel();
-        function initialize() {
-
-            {% if mandir.lat %}
-                var myCenter=new google.maps.LatLng({{mandir.lat}}, {{mandir.long}});
+<nav class="nav">
+    <a class="nav-brand" href="{% url 'home' %}">
+        <div class="nav-brand-logo">
+            {% if mandirs.0.logo %}
+                <img src="{{ mandirs.0.logo.url }}" alt="{{ mandirs.0.name }}">
+            {% elif mandir.logo %}
+                <img src="{{ mandir.logo.url }}" alt="{{ mandir.name }}">
             {% else %}
-                var myCenter=new google.maps.LatLng(18.557024, 73.75092)
+                🧘
             {% endif %}
-            plot_map(myCenter, "googleMap");
+        </div>
+        <div class="nav-brand-text">
+            <div class="nav-brand-name">{% if mandir.committee_name %}{{ mandir.committee_name }}{% elif mandir.name %}{{ mandir.name }}{% elif mandirs.0.committee_name %}{{ mandirs.0.committee_name }}{% elif mandirs.0.name %}{{ mandirs.0.name }}{% else %}Jain Mandir{% endif %}</div>
+            <div class="nav-brand-sub">JAI JINENDRA</div>
+        </div>
+    </a>
 
-            /* Create dynamic grap for all temples */
-            {% for mdir in mandirs %}
-                var loc = new google.maps.LatLng({{mdir.lat}}, {{mdir.long}});
-                plot_map(loc, "map_{{mdir.id}}");
-            {% endfor %}
-        }
+    {% if is_committee %}
+    <form class="nav-search" action="{% url 'record-list' %}" method="get">
+        <input type="number" name="phone_number" placeholder="Search mobile no…" maxlength="10" value="{{ phone_number|default:'' }}" id="pNumber">
+        <button type="submit" aria-label="Search"><i class="fas fa-search"></i></button>
+    </form>
+    {% endif %}
 
-        function plot_map(location, div_id) {
-            var mapOptions= {
-                center: location,
-                zoom:14, scrollwheel: false, draggable: false,
-                mapTypeId:google.maps.MapTypeId.ROADMAP
-            };
-
-            var map=new google.maps.Map(document.getElementById(div_id), mapOptions);
-
-            var marker = new google.maps.Marker({
-                position: location,
-            });
-
-            marker.setMap(map);
-        }
-
-        function isNumberKey(evt){
-            var charCode = (evt.which) ? evt.which : event.keyCode
-            if (charCode > 31 && (charCode < 48 || charCode > 57))
-                return false;
-            return true;
-        }
-        </script>
-        <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDb82Qph6YtEFs9VRyfQk3BgDib5YaGsfk&callback=initialize">
-        </script>
-
-        <!-- Footer -->
-        <footer class="w3-container w3-padding-64 w3-center w3-opacity w3-light-grey w3-xlarge">
-            {% include 'footer.html' %}
-        </footer>
-        {% if request.path == '/' or  request.path == '/raise-request/' or request.path == '/search/' %}
-            <div class="w3-container">
-                <i class="fixedButton" onclick="document.getElementById('id01').style.display='block'" >
-                 <div class="roundedFixedBtn"><i style="color:green; font-size:60px;" class="fa fa-whatsapp"></i></div>
-                </i>
-               {%if mandir %}
-                    {% include 'chat_template.html' with mandir=mandir %}
-                {% else %}
-                    {% include 'chat_template.html' with mandir=mandirs.0 %}
-                {% endif %}
-            </div>
+    <div class="nav-links">
+        <a href="{% url 'home' %}" class="nav-link {% if request.path == '/' %}active{% endif %}">Home</a>
+        <a href="{% url 'jain-calendar' %}" class="nav-link {% if '/jain-calendar' in request.path %}active{% endif %}">Calendar</a>
+        {% if request.user.is_authenticated %}
+            {% if is_devotee %}
+                <a href="{% url 'record-list' %}" class="nav-link {% if request.path == '/search/' %}active{% endif %}">My Records</a>
+                <a href="{% url 'raise-request' %}#entry" class="nav-link">+ Add</a>
+            {% else %}
+                <a href="{% url 'add-record' %}#entry" class="nav-link">+ Add</a>
+            {% endif %}
+            {% if request.user.is_staff and not request.user.is_superuser %}
+                <a href="{% url 'admin:index' %}" class="nav-link" target="_blank">Admin</a>
+            {% endif %}
+            <a href="{% url 'receipt-list' %}" class="nav-link {% if '/receipts' in request.path %}active{% endif %}">Receipts</a>
+            {% if is_committee %}<a href="{% url 'greetings' %}" class="nav-link {% if '/greetings' in request.path %}active{% endif %}">Greetings</a>{% endif %}
+            <a href="{% url 'about' %}" class="nav-link">About</a>
+            <a href="{% url 'contact-us' %}" class="nav-link">Contact</a>
+            {% if is_devotee %}
+                <a href="{% url 'profile' %}" class="nav-link {% if '/accounts/profile' in request.path %}active{% endif %}">Profile</a>
+            {% endif %}
+            <a href="{% url 'logout' %}" class="nav-link">Logout</a>
+        {% else %}
+            <a href="{% url 'raise-request' %}#entry" class="nav-link">+ Add</a>
+            <a href="{% url 'about' %}" class="nav-link">About</a>
+            <a href="{% url 'contact-us' %}" class="nav-link">Contact</a>
+            <a href="{% url 'register' %}" class="nav-link {% if '/accounts/register' in request.path %}active{% endif %}">Register</a>
+            <a href="{% url 'login' %}" class="nav-link {% if '/accounts/login' in request.path %}active{% endif %}">Login</a>
         {% endif %}
-    {% block extra_js %}
-        <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.3.1/jquery.min.js"></script>
-    {% endblock %}
-    </body>
-</html>
+    </div>
 
+    <button class="nav-ham" onclick="toggleDrawer()" aria-label="Menu">
+        <i class="fas fa-bars" id="ham-icon"></i>
+    </button>
+</nav>
+
+<div class="flag-stripe" aria-hidden="true">
+    <span class="s-w"></span>
+    <span class="s-r"></span>
+    <span class="s-y"></span>
+    <span class="s-g"></span>
+    <span class="s-b"></span>
+</div>
+
+<div class="drawer" id="drawer">
+    {% if is_committee %}
+    <div class="drawer-search">
+        <form action="{% url 'record-list' %}" method="get">
+            <input type="number" name="phone_number" placeholder="Search mobile number…" maxlength="10" value="{{ phone_number|default:'' }}">
+            <button type="submit"><i class="fas fa-search"></i> Search</button>
+        </form>
+    </div>
+    {% endif %}
+    <a href="{% url 'home' %}" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-home"></i> Home</a>
+    <a href="{% url 'jain-calendar' %}" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-calendar-alt"></i> Jain Calendar</a>
+    {% if request.user.is_authenticated %}
+        {% if is_devotee %}
+        <a href="{% url 'record-list' %}" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-list"></i> My Records</a>
+        <a href="{% url 'raise-request' %}#entry" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-plus"></i> Add Request</a>
+        <a href="{% url 'profile' %}" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-user"></i> My Profile</a>
+        {% else %}
+        <a href="{% url 'add-record' %}#entry" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-plus"></i> Add Record</a>
+        {% endif %}
+        {% if request.user.is_staff and not request.user.is_superuser %}
+            <a href="{% url 'admin:index' %}" class="drawer-link" target="_blank"><i class="fas fa-cog"></i> Admin</a>
+        {% endif %}
+        <a href="{% url 'receipt-list' %}" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-file-invoice"></i> Receipts</a>
+        {% if is_committee %}<a href="{% url 'greetings' %}" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-birthday-cake"></i> Greetings</a>{% endif %}
+        <a href="{% url 'about' %}" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-info-circle"></i> About</a>
+        <a href="{% url 'return' %}" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-undo"></i> Return Policy</a>
+        <a href="{% url 'contact-us' %}" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-envelope"></i> Contact</a>
+        <a href="{% url 'logout' %}" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-sign-out-alt"></i> Logout</a>
+    {% else %}
+        <a href="{% url 'raise-request' %}#entry" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-plus"></i> Add Request</a>
+        <a href="{% url 'about' %}" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-info-circle"></i> About</a>
+        <a href="{% url 'return' %}" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-undo"></i> Return Policy</a>
+        <a href="{% url 'contact-us' %}" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-envelope"></i> Contact</a>
+        <a href="{% url 'login' %}" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-sign-in-alt"></i> Login</a>
+        <a href="{% url 'register' %}" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-user-plus"></i> Register</a>
+    {% endif %}
+</div>
+
+<div class="page">
+    {% if request.path == '/' %}
+    <div class="hero">
+        {% if mandirs.0.get_images %}
+            {% for img_obj in mandirs.0.get_images %}
+            <div class="hero-slide">
+                <img src="{{ img_obj.image.url }}" alt="{{ img_obj.title }}">
+                <div class="hero-caption">
+                    <h3><a href="{{ img_obj.event_url }}">{{ img_obj.title|safe }}</a></h3>
+                    <p>{{ img_obj.description }}</p>
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+            {% include 'banner_data.html' %}
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {% block main %}{% endblock %}
+
+    <div id="googleMap"></div>
+</div>
+
+<footer class="footer">
+    <div class="footer-inner">
+        <div class="footer-name">ॐ नमः सिद्धेभ्यः</div>
+        <div class="footer-committee">
+            {% if mandirs.0.committee_name %}{{ mandirs.0.committee_name }}
+            {% elif mandirs.0.name %}{{ mandirs.0.name }}
+            {% else %}Jain Mandir{% endif %}
+        </div>
+        <div class="footer-social">
+            <a href="#" aria-label="Facebook"><i class="fab fa-facebook-f"></i></a>
+            <a href="#" aria-label="Instagram"><i class="fab fa-instagram"></i></a>
+            <a href="#" aria-label="Twitter"><i class="fab fa-twitter"></i></a>
+        </div>
+        <p class="footer-copy">Developed by <a href="https://anshjain.github.io/" target="_blank">Shreeyansh Jain</a></p>
+    </div>
+</footer>
+
+{% if request.path == '/' or request.path == '/raise-request/' or request.path == '/search/' %}
+<button class="wa-bubble" onclick="document.getElementById('waModal').classList.add('open')" aria-label="WhatsApp">
+    <i class="fab fa-whatsapp"></i>
+</button>
+<div class="modal-backdrop" id="waModal">
+    <div class="modal">
+        <div class="modal-head">
+            <h3>WhatsApp</h3>
+            <button class="modal-close" onclick="document.getElementById('waModal').classList.remove('open')">×</button>
+        </div>
+        <div class="modal-body">
+            {% if mandir %}{% include 'chat_template.html' with mandir=mandir %}
+            {% else %}{% include 'chat_template.html' with mandir=mandirs.0 %}{% endif %}
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<script src="{% static 'js/punyauday.js' %}"></script>
+<script>
+    carousel();
+    function toggleDrawer() {
+        var d = document.getElementById('drawer');
+        var i = document.getElementById('ham-icon');
+        var open = d.classList.toggle('open');
+        i.className = open ? 'fas fa-times' : 'fas fa-bars';
+    }
+    function closeDrawer() {
+        document.getElementById('drawer').classList.remove('open');
+        document.getElementById('ham-icon').className = 'fas fa-bars';
+    }
+    function isNumberKey(evt) {
+        var c = (evt.which) ? evt.which : event.keyCode;
+        return !(c > 31 && (c < 48 || c > 57));
+    }
+    function initialize() {
+        {% if mandir.lat %}var center = new google.maps.LatLng({{ mandir.lat }},{{ mandir.long }});
+        {% else %}var center = new google.maps.LatLng(18.557024,73.75092);{% endif %}
+        plot_map(center,"googleMap");
+        {% for mdir in mandirs %}
+        plot_map(new google.maps.LatLng({{ mdir.lat }},{{ mdir.long }}),"map_{{ mdir.id }}");
+        {% endfor %}
+    }
+    function plot_map(loc, id) {
+        var el = document.getElementById(id); if (!el) return;
+        var map = new google.maps.Map(el,{center:loc,zoom:14,scrollwheel:false,draggable:false,mapTypeId:google.maps.MapTypeId.ROADMAP});
+        new google.maps.Marker({position:loc,map:map});
+    }
+</script>
+<script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDb82Qph6YtEFs9VRyfQk3BgDib5YaGsfk&callback=initialize" async defer></script>
+{% block extra_js %}<script src="https://ajax.googleapis.com/ajax/libs/jquery/3.3.1/jquery.min.js"></script>{% endblock %}
+</body>
+</html>

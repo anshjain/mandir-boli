@@ -12,9 +12,12 @@ def send_normal_sms(numbers, message=GENERIC_MSG, sender='TXTLCL'):
     return True
 
 
-def redirect_to_record(phone_number):
-    url = reverse('record-list') + f"?phone_number={phone_number}#record"
-    return HttpResponseRedirect(url)
+def redirect_to_record(phone_number=None):
+    """Back to the records page; committee staff stay on the number they searched for."""
+    url = reverse('record-list')
+    if phone_number:
+        url += f"?phone_number={phone_number}"
+    return HttpResponseRedirect(url + "#record")
 
 
 def build_payment_detail(mode, detail):

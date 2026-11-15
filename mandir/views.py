@@ -9,21 +9,29 @@ import simplejson as json
 from django.conf import settings
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import LoginView
 from django.contrib import messages
 from django.core.mail import EmailMessage
+from django.db import transaction
 from django.db.models import Sum
-from django.http import HttpResponse, HttpResponseRedirect
+from django.http import Http404, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render, reverse
+from django.urls import reverse_lazy
 from django.template.loader import get_template
+from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.generic import TemplateView
 from django.views.generic.list import ListView
 from django.views.generic.edit import FormView
 
-from account.models import Account
+from account.forms import PhoneOrUsernameAuthenticationForm
+from account.models import Account, DevoteeProfile
+from account.utils import get_or_create_account
 
+from mandir.access import get_user_mandir, is_devotee
 from mandir.constants import DAILE_MSG, WHATSAPP_MSG
-from mandir.models import Mandir, Record
+from mandir.models import Mandir, Record, Promotion
+from mandir.receipts import create_receipt, email_receipt, format_rupees, per_record_payment
 from mandir.forms import SearchForm, EntryForm, ContactForm, PaymentForm, BoliRequestForm
 from mandir.utils import (
     send_normal_sms,
@@ -33,11 +41,36 @@ from mandir.utils import (
     compute_paid_amount,
     update_records,
     update_pan_card,
-    send_payment_email
+)
+
+from mandir.jain_calendar_views import (
+    events_on, FESTIVALS_2026, KALYANAKS_2026,
+    format_kalyanak, parse_date
 )
 
 Month_dict = {1: 'Jan', 2: 'Feb', 3: 'Mar', 4: 'Apr', 5: 'May', 6: "Jun",
               7: 'Jul', 8: 'Aug', 9: 'Sep', 10: 'Oct', 11: 'Nov', 12: 'Dec'}
+
+
+class CustomLoginView(LoginView):
+    """LoginView extended to pass active promotions to the login template."""
+    template_name = 'login.html'
+    authentication_form = PhoneOrUsernameAuthenticationForm
+    redirect_authenticated_user = True
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        from datetime import date as _d
+        _today = _d.today()
+        _mandir = Mandir.objects.filter(status=True, id=1).first()
+        context['promotions'] = Promotion.objects.filter(
+            mandir=_mandir,
+            is_active=True,
+            start_date__lte=_today,
+            end_date__gte=_today,
+        ).order_by('-priority', '-start_date')[:3] if _mandir else []
+        context['mandirs'] = [_mandir] if _mandir else []
+        return context
 
 
 class HomeView(ListView):
@@ -50,7 +83,36 @@ class HomeView(ListView):
 
         # Mandir object into the context
         if self.request.user.is_authenticated and not self.request.user.is_superuser:
-            context['mandir'] = self.request.user.userprofile.mandir
+            context['mandir'] = get_user_mandir(self.request.user)
+
+        # Add upcoming Jain Calendar events (next 5)
+        from datetime import date as _date
+        _today = _date.today()
+        _upcoming = []
+        for ds, name, ftype in FESTIVALS_2026:
+            d = parse_date(ds)
+            if d >= _today:
+                _upcoming.append({'date': ds, 'weekday': d.strftime('%A'), 'name': name, 'type': ftype})
+        for ds, tirthankar, types in KALYANAKS_2026:
+            d = parse_date(ds)
+            if d >= _today:
+                _upcoming.append({'date': ds, 'weekday': d.strftime('%A'), 'name': tirthankar + ' — ' + format_kalyanak(types), 'type': 'kalyanak'})
+        _upcoming.sort(key=lambda x: parse_date(x['date']))
+        context['upcoming_events'] = _upcoming[:6]
+        context['today_events'] = events_on(_today)
+
+        # Active promotions for the home page sidebar
+        from datetime import date as _date_cls
+        _today_date = _date_cls.today()
+        # Get mandirs from context (queryset already set by get_queryset)
+        _mandir_qs = self.get_queryset()
+        _mandir_ids = list(_mandir_qs.values_list('id', flat=True))
+        context['promotions'] = Promotion.objects.filter(
+            mandir_id__in=_mandir_ids,
+            is_active=True,
+            start_date__lte=_today_date,
+            end_date__gte=_today_date,
+        ).order_by('-priority', '-start_date')[:3]
 
         return context
 
@@ -72,47 +134,67 @@ class HomeView(ListView):
         return super(HomeView, self).render_to_response(context)
 
 
-class RecordListView(ListView):
+class RecordListView(LoginRequiredMixin, ListView):
+    """
+    The Boli records page. Visitors must be logged in.
+
+    * Devotee: always their own records (matched on the mobile number they log in with),
+      pending first and paid history after. Any ``phone_number`` in the URL is ignored,
+      so nobody can look at somebody else's records.
+    * Committee: today's records for the temple, or the unpaid records of the mobile
+      number typed into the search box (used to collect and mark payments at the temple).
+    """
     model = Record
     form_class = SearchForm
     context_object_name = 'records'
     template_name = 'records.html'
 
     def get_mandir_info(self):
-        """
-        Get the mandir info.
-        """
-        user = self.request.user
-        if hasattr(user, 'userprofile'):
-            profile = user.userprofile
-            if hasattr(profile, 'mandir'):
-                return profile.mandir
-        else:
-            return Mandir.objects.filter(status=True, id=1).first()
+        """Get the mandir info."""
+        return get_user_mandir(self.request.user)
+
+    def get_search_phone(self):
+        """Committee search: the 10-digit number in ?phone_number=, otherwise None."""
+        form = self.form_class(self.request.GET)
+        if form.is_valid():
+            phone_number = form.cleaned_data['phone_number']
+            if len(phone_number) == 10:
+                return phone_number
+        return None
+
+    def get_pending_total(self, phone_number, exact):
+        """Total still to be paid: unpaid records in full plus what remains on partly paid ones."""
+        lookup = 'account__phone_number' if exact else 'account__phone_number__icontains'
+        unpaid = self.model.objects.filter(paid=False, **{lookup: phone_number})
+        full = unpaid.filter(remaining_amt=0).aggregate(Sum('amount'))['amount__sum'] or 0
+        remaining = unpaid.aggregate(Sum('remaining_amt'))['remaining_amt__sum'] or 0
+        return full + remaining
 
     def get_context_data(self, *args, **kwargs):
         context = super(RecordListView, self).get_context_data(*args, **kwargs)
+        user = self.request.user
+        devotee = is_devotee(user)
 
-        phone_number = self.request.GET.get('phone_number')
-        if phone_number and len(phone_number) == 10:
-            amt = self.model.objects.filter(account__phone_number__icontains=phone_number,
-                                            paid=False, remaining_amt=0).aggregate(Sum('amount'))
-            remaining_amt = self.model.objects.filter(account__phone_number__icontains=phone_number,
-                                                      paid=False).aggregate(Sum('remaining_amt'))
-            total_amt = amt['amount__sum'] or 0
-            if remaining_amt['remaining_amt__sum']:
-                total_amt += remaining_amt['remaining_amt__sum']
-
-            context.update({'phone_number': phone_number, 'total_amt': total_amt})
+        phone_number = user.username if devotee else self.get_search_phone()
+        if phone_number:
+            context.update({'phone_number': phone_number,
+                            'total_amt': self.get_pending_total(phone_number, exact=devotee)})
 
         mandir = self.get_mandir_info()
         month_data, month_range = [], ''
 
-        if mandir:
+        # The monthly paid / not-paid chart covers the whole temple: committee only.
+        if mandir and not devotee:
             month_data, month_range = self.get_month_details(mandir)
 
-        context.update({'form': self.form_class(), 'mandir': mandir, 'mandirs': [mandir], 'payment_form': PaymentForm(),
-                        'month_data': month_data, 'month_range': month_range, "sms_message": WHATSAPP_MSG})
+        if devotee:
+            context['profile_incomplete'] = not DevoteeProfile.objects.filter(
+                user=user, date_of_birth__isnull=False).exists()
+
+        payment_form = PaymentForm(initial={'send_to': user.email} if devotee and user.email else None)
+        context.update({'form': self.form_class(), 'mandir': mandir, 'mandirs': [mandir] if mandir else [],
+                        'payment_form': payment_form, 'month_data': month_data, 'month_range': month_range,
+                        "sms_message": WHATSAPP_MSG})
 
         return context
 
@@ -122,6 +204,8 @@ class RecordListView(ListView):
         """
         records = self.model.objects.filter(mandir=mandir).only('boli_date', 'paid').order_by('boli_date')
         month_data = [[str('Month'), str('Paid'), str('Not Paid')]]
+        if not records.exists():
+            return month_data, ''
         first_month = str(Month_dict.get(records[0].boli_date.month))
 
         for k, g in groupby(records, key=lambda i: i.boli_date.month):
@@ -135,13 +219,17 @@ class RecordListView(ListView):
         return month_data, "{}-{}".format(first_month, month)
 
     def get_queryset(self):
-        form = self.form_class(self.request.GET)
+        user = self.request.user
+        if is_devotee(user):
+            return (self.model.objects.filter(account__phone_number=user.username)
+                    .select_related('mandir', 'account', 'title')
+                    .prefetch_related('receipt_items__receipt')
+                    .order_by('paid', '-boli_date'))
 
-        if form.is_valid():
-            phone_number = form.cleaned_data['phone_number']
-            if len(phone_number) == 10:
-                return self.model.objects.filter(account__phone_number__icontains=phone_number,
-                                                 paid=False).order_by('-boli_date')
+        phone_number = self.get_search_phone()
+        if phone_number:
+            return self.model.objects.filter(account__phone_number__icontains=phone_number,
+                                             paid=False).prefetch_related('receipt_items__receipt').order_by('-boli_date')
 
         # Default data will be displayed for two hours only after creation.
         mandir = self.get_mandir_info()
@@ -155,11 +243,16 @@ class EntryCreateView(LoginRequiredMixin, FormView):
     template_name = 'entry.html'
     success_url = '/add/#entry'
 
+    def dispatch(self, request, *args, **kwargs):
+        if is_devotee(request.user):
+            return redirect('raise-request')   # devotees add their own request instead
+        return super(EntryCreateView, self).dispatch(request, *args, **kwargs)
+
     def get_context_data(self, *args, **kwargs):
         context = super(EntryCreateView, self).get_context_data(*args, **kwargs)
 
         # Mandir object into the context
-        mandir = self.request.user.userprofile.mandir
+        mandir = get_user_mandir(self.request.user)
         context.update({'mandir': mandir, 'mandirs': [mandir]})
 
         if 'phone_number' not in context:
@@ -179,7 +272,7 @@ class EntryCreateView(LoginRequiredMixin, FormView):
             account.save()
 
         # hard code as of now
-        mandir = self.request.user.userprofile.mandir
+        mandir = get_user_mandir(self.request.user)
         amount = form.cleaned_data['amount']
         boil_date = form.cleaned_data['boli_date']
         title = form.cleaned_data['title']
@@ -214,11 +307,27 @@ class EntryCreateView(LoginRequiredMixin, FormView):
         return self.render_to_response(self.get_context_data(form=form))
 
 
-class RaiseBoliCreateView(FormView):
+class RaiseBoliCreateView(LoginRequiredMixin, FormView):
     form_class = BoliRequestForm
     model = Record
     template_name = 'raise_boli_request.html'
     error_url = '/raise-request/#entry'
+    success_url = reverse_lazy('record-list')
+
+    def get_initial(self):
+        initial = super(RaiseBoliCreateView, self).get_initial()
+        user = self.request.user
+        if is_devotee(user):
+            account = Account.objects.filter(phone_number=user.username).order_by('id').first()
+            initial['phone_number'] = user.username
+            initial['description'] = (account.description if account and account.description else user.first_name)
+        return initial
+
+    def get_form(self, form_class=None):
+        form = super(RaiseBoliCreateView, self).get_form(form_class)
+        if is_devotee(self.request.user):
+            form.fields['phone_number'].widget.attrs['readonly'] = True
+        return form
 
     def get_context_data(self, *args, **kwargs):
         context = super(RaiseBoliCreateView, self).get_context_data(*args, **kwargs)
@@ -229,15 +338,12 @@ class RaiseBoliCreateView(FormView):
         return context
 
     def form_valid(self, form):
-        phone_number = form.cleaned_data['phone_number']
+        devotee = is_devotee(self.request.user)
+        # A devotee can only raise requests for the number they registered with.
+        phone_number = self.request.user.username if devotee else form.cleaned_data['phone_number']
 
         # check account present with phone number or not.
-        account, _ = Account.objects.get_or_create(
-            phone_number=phone_number,
-            defaults={
-                "description": form.cleaned_data['description']
-            },
-        )
+        account = get_or_create_account(phone_number, description=form.cleaned_data['description'])
 
         # hard code as of now
         mandir = Mandir.objects.filter(status=True, id=1).first()
@@ -262,9 +368,11 @@ class RaiseBoliCreateView(FormView):
             if settings.SEND_SMS:
                 message = DAILE_MSG.format(amount, boil_date)
                 send_normal_sms(phone_number, message, sender='SHRSJM')
-            url = reverse('record-list') + "?phone_number={}#record".format(phone_number)
+            messages.success(self.request, "Your Boli request has been submitted.")
+            url = reverse('record-list') + ("#record" if devotee else "?phone_number={}#record".format(phone_number))
             return HttpResponseRedirect(url)
 
+        messages.info(self.request, "You have already submitted this request.")
         return super(RaiseBoliCreateView, self).form_valid(form)
 
 
@@ -305,8 +413,21 @@ def contact(request):
             form_class = form
             messages.error(request, "Please provide correct email address !!")
 
-    mandir = request.user.userprofile.mandir if request.user.is_authenticated else None
-    return render(request, 'contact.html', {'form': form_class, 'mandir': mandir})
+    mandir = get_user_mandir(request.user)
+    from datetime import date as _d
+    _today = _d.today()
+    _promotions = Promotion.objects.filter(
+        mandir=mandir,
+        is_active=True,
+        start_date__lte=_today,
+        end_date__gte=_today,
+    ).order_by('-priority', '-start_date')[:3] if mandir else []
+    return render(request, 'contact.html', {
+        'form': form_class,
+        'mandir': mandir,
+        'mandirs': [mandir] if mandir else [],
+        'promotions': _promotions,
+    })
 
 
 def get_all_records(phone_number, record_ids=None):
@@ -328,7 +449,7 @@ def get_all_records(phone_number, record_ids=None):
         records = Record.objects.filter(account__phone_number=phone_number, paid=False)
     else:
         for id in record_ids:
-            record = get_object_or_404(Record, id=id, paid=False)
+            record = get_object_or_404(Record, id=id, paid=False, account__phone_number=phone_number)
             records.append(record)
 
     description = records[0].account.description
@@ -351,21 +472,28 @@ def get_all_records(phone_number, record_ids=None):
     return name, mandir, amount, records
 
 
+@login_required
 def payment_complete(request):
     form_class = PaymentForm
 
+    # A devotee can only settle their own records, whatever the form says; committee
+    # staff name the mobile number they are collecting for.
+    devotee = is_devotee(request.user)
+    phone_number = request.user.username if devotee else request.POST.get('phone_number')
+    back_to = None if devotee else phone_number   # devotees never carry a number in the URL
+
     if request.method == 'POST':
         form = form_class(data=request.POST)
-        phone_number = request.POST.get('phone_number')
-        record_id = request.POST.get('record_id')
+        record_id = request.POST.get('record_id', '')
 
         if not form.is_valid():
             messages.error(request, f"There is something wrong: {form.errors}")
-            return redirect_to_record(phone_number)
+            return redirect_to_record(back_to)
 
         # Extract form data
         mod_pay = form.cleaned_data.get('payment_mode')
-        send_to = [form.cleaned_data.get('send_to')]
+        devotee_email = form.cleaned_data.get('send_to')
+        send_to = [devotee_email]
         id_details = form.cleaned_data.get('id_details')
         pan_card = form.cleaned_data.get('pan_card')
         partial_payment = form.cleaned_data.get('partial_payment') or 0
@@ -387,46 +515,62 @@ def payment_complete(request):
 
             payment_detail = build_payment_detail(mod_pay, id_details)
             paid_amount = compute_paid_amount(records, partial_payment)
+            if int(paid_amount) <= 0:
+                raise ValueError("Payment amount must be greater than zero.")
 
-            context = {
-                'name': name,
-                'mod_pay': mod_pay,
-                'payment_detail': payment_detail,
-                'amount': paid_amount,
-                'mandir': mandir,
-                'records': records,
-                'remark': remark,
-            }
-
-            # Render email message
-            template = get_template('payment_template.txt')
-            content = template.render(context)
-
-            # ---------- Update Each Record ----------
             payment_date = datetime.now()
+            account = records[0].account
+            rows = per_record_payment(records, partial_payment, paid_amount)
 
-            update_records(
-                records=records,
-                paid_amount=paid_amount,
-                partial_payment=partial_payment,
-                payment_date=payment_date,
-                transaction_id=id_details,
-                email_content=content
-            )
+            # ---------- Records, PAN and receipt are saved together (all or nothing) ----------
+            with transaction.atomic():
+                receipt = create_receipt(
+                    mandir=mandir, account=account, name=name, phone_number=phone_number,
+                    email=devotee_email, pan_card=pan_card, payment_mode=mod_pay, reference=id_details,
+                    remark=remark, paid_on=timezone.now(), rows=rows, user=request.user)
 
-            # ---------- Update PAN card ----------
-            update_pan_card(records, pan_card)
+                context = {
+                    'name': name,
+                    'mod_pay': mod_pay,
+                    'payment_detail': payment_detail,
+                    'amount': paid_amount,
+                    'mandir': mandir,
+                    'records': records,
+                    'remark': remark,
+                    'receipt': receipt,
+                }
 
-            # ---------- Send Email ----------
-            from_email = f"{mandir.name} <{mandir.email}>"
-            send_payment_email(from_email, content, send_to)
+                # Render email message
+                template = get_template('payment_template.txt')
+                content = template.render(context)
+
+                update_records(
+                    records=records,
+                    paid_amount=paid_amount,
+                    partial_payment=partial_payment,
+                    payment_date=payment_date,
+                    transaction_id=id_details,
+                    email_content=content
+                )
+                update_pan_card(records, pan_card)
 
         except Exception as e:
             messages.error(request, "Error updating the record. Please contact admin.")
             # Optional: log exception
             print("PAYMENT ERROR:", e)
+            return redirect_to_record(back_to)
 
-    return redirect_to_record(phone_number)
+        # ---------- Email the receipt (best effort: the payment is already saved) ----------
+        from_email = f"{mandir.name} <{mandir.email}>"
+        if email_receipt(receipt, send_to, content, from_email):
+            messages.success(request, f"Payment of ₹{format_rupees(receipt.amount)} recorded. "
+                                      f"Receipt {receipt.number} has been emailed to {devotee_email}.")
+        else:
+            messages.warning(request, f"Payment of ₹{format_rupees(receipt.amount)} recorded. Receipt "
+                                      f"{receipt.number} is ready below, but we could not email it right now.")
+        return redirect('receipt-detail', number=receipt.number)
+
+    return redirect_to_record(back_to)
 
 
 class AboutView(TemplateView):
@@ -438,8 +582,18 @@ class AboutView(TemplateView):
         # Mandir object into the context
         mandir = Mandir.objects.filter(status=True, id=1).first()
         if self.request.user.is_authenticated:
-            mandir = self.request.user.userprofile.mandir
+            mandir = get_user_mandir(self.request.user)
         context.update({'mandir': mandir, 'mandirs': [mandir]})
+
+        # Active promotions for the sidebar
+        from datetime import date as _d
+        _today = _d.today()
+        context['promotions'] = Promotion.objects.filter(
+            mandir=mandir,
+            is_active=True,
+            start_date__lte=_today,
+            end_date__gte=_today,
+        ).order_by('-priority', '-start_date')[:3]
         return context
 
 
@@ -452,7 +606,7 @@ class ReturnView(TemplateView):
         # Mandir object into the context
         mandir = Mandir.objects.filter(status=True, id=1).first()
         if self.request.user.is_authenticated:
-            mandir = self.request.user.userprofile.mandir
+            mandir = get_user_mandir(self.request.user)
         context.update({'mandir': mandir, 'mandirs': [mandir]})
         return context
 
@@ -464,11 +618,16 @@ def ajax_single_account(request):
     if not request.headers.get('x-requested-with') == 'XMLHttpRequest':
         return HttpResponse(json.dumps({'result': False}))
 
-    # get slug from data
+    # only for logged-in users, and a devotee may only look up their own number
+    user = request.user
     phone_number = request.GET.get('phone_number', None)
+    if not user.is_authenticated or (is_devotee(user) and phone_number != user.username):
+        return HttpResponse(json.dumps({'result': False}), status=403)
 
     # get item from slug
-    account = get_object_or_404(Account, phone_number=phone_number)
+    account = Account.objects.filter(phone_number=phone_number).order_by('id').first()
+    if account is None:
+        raise Http404
     return HttpResponse(json.dumps(
         {
             'result': True,

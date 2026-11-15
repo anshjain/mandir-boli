@@ -1,74 +1,144 @@
 {% extends "base.html" %}
-
 {% load static i18n %}
-
-{% block title %}{% trans "About Us" %}{% endblock %}
+{% block title %}{% trans "Contact Us" %}{% endblock %}
 
 {% block extra_css %}
-    <link href = "https://code.jquery.com/ui/1.10.4/themes/ui-lightness/jquery-ui.css" rel = "stylesheet">
-    <style>
-        .js-captcha-refresh {
-            box-sizing: inherit;
-            border: blue solid;
-            border-radius: 5px;
-            padding: 5px;
-        }
-    </style>
+<link rel="stylesheet" href="{% static 'css/contact.css' %}">
 {% endblock %}
 
 {% block main %}
+<div class="container">
+<div class="contact-page" id="contact">
+    <div class="contact-layout">
 
-<!-- The about us Section -->
-  <div class="w3-container w3-content w3-padding-64" style="max-width:800px" id="contact">
-    <h2 class="w3-wide w3-center">CONTACT</h2>
-    <p class="w3-opacity w3-center"><i>Please share the feedback with us!</i></p>
-    <center>
-        {% for message in messages %}
-            <span style="color: {% if form.errors %} red; {% else %} green; {% endif %}">
-                <b>{{ message }}</b>
-            </span>
-        {% endfor %}
-    </center>
-    <div class="w3-row w3-padding-32">
-      <div class="w3-col m6 w3-large w3-margin-bottom">
-        <i class="fa fa-map-marker" style="width:30px"></i> Pune, India<br>
-        <i class="fa fa-phone" style="width:30px"></i> Phone: +91 9552105933<br>
-        <i class="fa fa-envelope" style="width:30px"> </i> Email: jain.scs@gmail.com<br>
-      </div>
-      <div class="w3-col m6">
-        <form role="form" action="" method="post">
-            {% csrf_token %}
-          <div class="w3-row-padding" style="margin:0 -16px 8px -16px">
-            <div class="w3-half">
-                {{ form.contact_name }}
+        <!-- Left: info + form -->
+        <div>
+            <div class="contact-info mb-16">
+                <h2>Get in Touch</h2>
+                <p>We'd love to hear your feedback</p>
+                <div class="c-row"><div class="c-icon"><i class="fas fa-map-marker-alt"></i></div><span>Pune, India</span></div>
+                <div class="c-row"><div class="c-icon"><i class="fas fa-phone"></i></div><span>+91 9552105933</span></div>
+                <div class="c-row"><div class="c-icon"><i class="fas fa-envelope"></i></div><span>jain.scs@gmail.com</span></div>
             </div>
-            <div class="w3-half">
-              {{ form.contact_email }}
+            <div class="page-hd">
+                <h1>Send a Message</h1>
+                <p>We'll get back to you as soon as possible</p>
             </div>
-          </div>
-          {{ form.message }}
-          <div>
-              {{ form.captcha }}
-              <span style="color:red;">{{ form.captcha.errors.as_text }}</span>
-          </div>
-            <button class="w3-button w3-black w3-section w3-right" type="submit">SEND</button>
-            <button class="w3-button w3-black w3-section w3-right" type="reset" style="margin-right:10px;">RESET</button>
-        </form>
-      </div>
+            {% for message in messages %}
+                {% if form.errors %}<div class="msg msg-error">{{ message }}</div>
+                {% else %}<div class="msg msg-success">{{ message }}</div>{% endif %}
+            {% endfor %}
+            <div class="card">
+                <div class="card-body">
+                    <form method="post" action="">
+                        {% csrf_token %}
+                        <div class="form-row">
+                            <div class="form-field">
+                                <label>Your Name</label>{{ form.contact_name }}
+                            </div>
+                            <div class="form-field">
+                                <label>Your Email</label>{{ form.contact_email }}
+                            </div>
+                        </div>
+                        <div class="form-field">
+                            <label>Message</label>{{ form.message }}
+                        </div>
+                        <div class="form-field">
+                            <label>Captcha</label>{{ form.captcha }}
+                            {% if form.captcha.errors %}
+                            <span class="contact-field-error">{{ form.captcha.errors.as_text }}</span>
+                            {% endif %}
+                        </div>
+                        <button class="btn btn-primary btn-block" type="submit">Send Message</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right: Promotions -->
+        <div class="promo-col">
+            <div class="promo-col-label">Notice Board</div>
+            {% if promotions %}
+                {% for promo in promotions %}
+                <div class="promo-card">
+                    {% if promo.image %}
+                    <div class="promo-card-img-wrap"
+                         onclick="openLightbox('ct-lb-{{ forloop.counter }}')"
+                         title="Click to view full image">
+                        <img src="{{ promo.image.url }}" alt="{{ promo.title }}">
+                        <span class="promo-img-hint">
+                            <i class="fas fa-expand-alt icon-xs"></i> View full
+                        </span>
+                    </div>
+                    <div class="promo-lightbox" id="ct-lb-{{ forloop.counter }}"
+                         onclick="closeLightbox('ct-lb-{{ forloop.counter }}')">
+                        <button class="promo-lightbox-close"
+                                onclick="closeLightbox('ct-lb-{{ forloop.counter }}');event.stopPropagation();">×</button>
+                        <img src="{{ promo.image.url }}" alt="{{ promo.title }}"
+                             onclick="event.stopPropagation();">
+                    </div>
+                    {% endif %}
+                    <div class="promo-body">
+                        <span class="promo-type-badge pb-{{ promo.promo_type }}">
+                            {% if promo.promo_type == 'notice' %}📢 Notice
+                            {% elif promo.promo_type == 'event' %}📅 Event
+                            {% elif promo.promo_type == 'donation' %}🙏 Donation
+                            {% elif promo.promo_type == 'festival' %}🎉 Festival
+                            {% else %}ℹ️ Info{% endif %}
+                        </span>
+                        <div class="promo-title">{{ promo.title }}</div>
+                        <div class="promo-body-text collapsed" id="ct-promo-{{ forloop.counter }}">{{ promo.body }}</div>
+                        <button class="promo-read-more"
+                                onclick="togglePromo('ct-promo-{{ forloop.counter }}', this)">Read more ▾</button>
+                        <div class="promo-actions">
+                            <button class="promo-cta promo-cta-wa"
+                                    onclick="sharePromo(this)"
+                                    data-title="{{ promo.title }}"
+                                    data-body-id="ct-pbody-{{ promo.id }}"
+                                    {% if promo.image %}data-image="{{ promo.image.url }}"{% endif %}>
+                                <i class="fas fa-share-alt"></i>
+                                {% if promo.cta_label %}{{ promo.cta_label }}{% else %}Share Now{% endif %}
+                            </button>
+                        </div>
+                        {# Hidden raw body — avoids unicode encoding #}
+                        <span class="is-hidden" id="ct-pbody-{{ promo.id }}">{{ promo.body }}</span>
+                    </div>
+                </div>
+                {% endfor %}
+            {% else %}
+            <div class="promo-empty">No notices at the moment.</div>
+            {% endif %}
+        </div>
+
     </div>
-  </div>
+</div>
+</div>
 {% endblock %}
 
 {% block extra_js %}
-    {{ block.super }}
-      <script src = "https://code.jquery.com/jquery-1.10.2.js"></script>
-      <script src = "https://code.jquery.com/ui/1.10.4/jquery-ui.js"></script>
-    <script>
-        $('.js-captcha-refresh').click(function () {
-            $.getJSON("/captcha/refresh/", function (result) {
-                $('.captcha').attr('src', result['image_url']);
-                $('#id_captcha_0').val(result['key'])
-            });
+{{ block.super }}
+<script>
+function togglePromo(id, btn) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    var collapsed = el.classList.contains('collapsed');
+    el.classList.toggle('collapsed', !collapsed);
+    btn.textContent = collapsed ? 'Show less ▴' : 'Read more ▾';
+}
+function openLightbox(id) {
+    var lb = document.getElementById(id);
+    if (lb) { lb.classList.add('open'); document.body.style.overflow = 'hidden'; }
+}
+function closeLightbox(id) {
+    var lb = document.getElementById(id);
+    if (lb) { lb.classList.remove('open'); document.body.style.overflow = ''; }
+}
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+        document.querySelectorAll('.promo-lightbox.open').forEach(function(lb) {
+            lb.classList.remove('open'); document.body.style.overflow = '';
         });
-    </script>
+    }
+});
+</script>
 {% endblock %}

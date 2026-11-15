@@ -9,10 +9,12 @@ from import_export.fields import Field
 from import_export.widgets import ForeignKeyWidget
 
 from django.contrib import admin
+from django.urls import reverse
+from django.utils.html import format_html
 
 from account.models import Account
 from mandir.constants import SPECIAL_MSG, VIDHAN_CON
-from mandir.models import Mandir, Record, MandirImage, BoliChoice, VratDetail
+from mandir.models import Mandir, Record, MandirImage, BoliChoice, VratDetail, Promotion, Receipt, ReceiptItem
 from mandir.utils import send_normal_sms
 
 
@@ -208,8 +210,104 @@ class VratDetailAdmin(ImportExportModelAdmin):
     resource_class = VratDetailResource
 
 
+
+class PromotionAdmin(admin.ModelAdmin):
+    list_display  = ('image_preview', 'title', 'promo_type', 'get_mandir', 'start_date', 'end_date', 'priority', 'is_active')
+    list_filter   = ('is_active', 'promo_type', 'mandir')
+    list_editable = ('is_active', 'priority')
+    search_fields = ('title', 'body')
+    ordering      = ('-priority', '-start_date')
+    fieldsets = (
+        (None, {
+            'fields': ('mandir', 'promo_type', 'title', 'body', 'image')
+        }),
+        ('Call to Action', {
+            'fields': ('cta_label', 'cta_url'),
+            'description': 'Optional button shown at the bottom of the card.'
+        }),
+        ('Schedule & Display', {
+            'fields': ('start_date', 'end_date', 'priority', 'is_active')
+        }),
+    )
+
+    def get_mandir(self, obj):
+        return obj.mandir.name
+    get_mandir.short_description = 'Mandir'
+
+    def image_preview(self, obj):
+        if obj.image:
+            return '<img src="{}" style="height:48px;border-radius:4px;object-fit:cover;">'.format(
+                obj.image.url
+            )
+        return '—'
+    image_preview.allow_tags = True
+    image_preview.short_description = 'Preview'
+
+    def get_queryset(self, request):
+        qs = super().get_queryset(request)
+        if request.user.is_superuser:
+            return qs
+        return qs.filter(mandir=request.user.userprofile.mandir)
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == 'mandir' and not request.user.is_superuser:
+            kwargs['queryset'] = Mandir.objects.filter(id=request.user.userprofile.mandir.id)
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+
+class ReceiptItemInline(admin.TabularInline):
+    model = ReceiptItem
+    extra = 0
+    can_delete = False
+    readonly_fields = ('record', 'title', 'boli_date', 'boli_amount', 'amount_paid', 'balance')
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+class ReceiptAdmin(admin.ModelAdmin):
+    """Receipts are financial documents: browse and download them, never edit or delete them."""
+    list_display = ('number', 'paid_on', 'paid_by_name', 'phone_number', 'amount', 'payment_mode', 'reference',
+                    'emailed', 'pdf')
+    list_filter = ('payment_mode', 'paid_on')
+    search_fields = ('number', 'paid_by_name', 'phone_number', 'reference', 'email')
+    date_hierarchy = 'paid_on'
+    list_per_page = 25
+    inlines = [ReceiptItemInline]
+    readonly_fields = ('number', 'mandir', 'account', 'paid_by_name', 'phone_number', 'email', 'pan_card', 'amount',
+                       'payment_mode', 'reference', 'remark', 'paid_on', 'created_by', 'emailed_at', 'pdf')
+
+    def get_queryset(self, request):
+        """Limit receipts to those that belong to the user's temple."""
+        qs = super(ReceiptAdmin, self).get_queryset(request)
+        if request.user.is_superuser:
+            return qs
+        return qs.filter(mandir=request.user.userprofile.mandir)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False          # read-only: the detail page still opens for viewing
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def emailed(self, obj):
+        return obj.emailed_at is not None
+    emailed.boolean = True
+
+    def pdf(self, obj):
+        if not obj.number:
+            return '-'
+        return format_html('<a href="{}">Download PDF</a>', reverse('receipt-pdf', args=[obj.number]))
+    pdf.short_description = 'Receipt'
+
+
 admin.site.register(Mandir, MandirAdmin)
 admin.site.register(Record, RecordAdmin)
 admin.site.register(MandirImage, MandirImageAdmin)
 admin.site.register(BoliChoice, BoliChoiceAdmin)
 admin.site.register(VratDetail, VratDetailAdmin)
+admin.site.register(Promotion, PromotionAdmin)
+admin.site.register(Receipt, ReceiptAdmin)

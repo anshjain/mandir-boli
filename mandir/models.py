@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 from __future__ import unicode_literals
 
+from django.conf import settings
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
@@ -34,6 +35,8 @@ class Mandir(models.Model):
     email = models.EmailField(max_length=70, blank=True, null=True, unique=True)
     description = models.CharField(max_length=255, verbose_name=_("Mandir Description"), blank=True, null=True, unique=True)
     committee_name = models.CharField(max_length=255, blank=True, null=True, unique=True, verbose_name=_("Committee name"))
+    logo = models.ImageField(verbose_name=_("Temple logo / Tirthankar idol"), upload_to='logos/', blank=True, null=True,
+                             help_text=_("Square image of the Tirthankar idol; shown as the temple logo in the navigation."))
     city = models.CharField(max_length=20, verbose_name=_("city"), default='Pune')
     state = models.CharField(max_length=20, verbose_name=_("state"), default='maharashtra')
     pin_code = models.CharField(max_length=6, verbose_name=_("pin code"), default='411021')
@@ -152,3 +155,131 @@ class VratDetail(models.Model):
 
     def __str__(self):
         return "{} {}".format(self.name, self.vrat_date.strftime("%m/%d/%Y"))
+
+
+class Promotion(models.Model):
+    """
+    Promotional banner / notice manageable from the admin panel.
+    Displayed in the sidebar of the home page.
+    """
+    PROMO_TYPES = [
+        ('notice',    'Notice / Announcement'),
+        ('event',     'Event'),
+        ('donation',  'Donation Appeal'),
+        ('festival',  'Festival'),
+        ('other',     'Other'),
+    ]
+
+    mandir   = models.ForeignKey(
+        Mandir, verbose_name=_('mandir'),
+        related_name='promotions', on_delete=models.CASCADE
+    )
+    promo_type = models.CharField(
+        max_length=20, choices=PROMO_TYPES,
+        default='notice', verbose_name=_('Type')
+    )
+    title    = models.CharField(max_length=200, verbose_name=_('Title'))
+    body     = models.TextField(
+        verbose_name=_('Body'),
+        help_text=_('Main text shown on the card. Keep it concise (2–4 lines).')
+    )
+    image    = models.ImageField(
+        upload_to='promotions/', blank=True, null=True,
+        verbose_name=_('Banner image'),
+        help_text=_('Optional image (landscape works best, e.g. 600×300 px).')
+    )
+    cta_label = models.CharField(
+        max_length=60, blank=True, null=True,
+        verbose_name=_('Button label'),
+        help_text=_('e.g. "Register Now", "Donate", "Learn More"')
+    )
+    cta_url   = models.URLField(
+        blank=True, null=True,
+        verbose_name=_('Button URL'),
+        help_text=_('Where the button points. Leave blank to hide the button.')
+    )
+    start_date = models.DateField(
+        verbose_name=_('Show from'),
+        help_text=_('Promotion appears on this date.')
+    )
+    end_date   = models.DateField(
+        verbose_name=_('Show until'),
+        help_text=_('Promotion is hidden after this date.')
+    )
+    priority   = models.PositiveSmallIntegerField(
+        default=0,
+        verbose_name=_('Priority'),
+        help_text=_('Higher number = shown first. Use to pin important notices.')
+    )
+    is_active  = models.BooleanField(
+        default=True, verbose_name=_('Active'),
+        help_text=_('Uncheck to hide without deleting.')
+    )
+    created    = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name        = _('Promotion')
+        verbose_name_plural = _('Promotions')
+        ordering            = ['-priority', '-start_date']
+
+    def __str__(self):
+        return '{} — {}'.format(self.title, self.mandir.name)
+
+
+class Receipt(models.Model):
+    """
+    Payment receipt, issued when a payment is recorded.
+
+    A receipt is a snapshot: it keeps its own copy of the name, number, PAN and the boli details, so it
+    never changes if the record or account is edited (or deleted) later.  One receipt can cover several
+    records (pay selected / pay all) and one record can have several receipts (partial payments).
+    """
+    number = models.CharField(max_length=30, unique=True, null=True, blank=True, editable=False,
+                              verbose_name=_("receipt number"))
+    mandir = models.ForeignKey(Mandir, verbose_name=_('mandir'), related_name='receipts', on_delete=models.PROTECT)
+    account = models.ForeignKey(Account, verbose_name=_('account'), related_name='receipts', null=True, blank=True,
+                                on_delete=models.SET_NULL)
+    paid_by_name = models.CharField(max_length=255, verbose_name=_("received from"))
+    phone_number = models.CharField(max_length=10, db_index=True, verbose_name=_("mobile number"))
+    email = models.EmailField(blank=True, default='', verbose_name=_("email"))
+    pan_card = models.CharField(max_length=10, blank=True, default='', verbose_name=_("PAN"))
+    amount = models.IntegerField(verbose_name=_("amount paid"))
+    payment_mode = models.CharField(max_length=30, blank=True, default='', verbose_name=_("payment mode"))
+    reference = models.CharField(max_length=255, blank=True, default='', verbose_name=_("transaction / cheque no."))
+    remark = models.CharField(max_length=200, blank=True, default='', verbose_name=_("remark"))
+    paid_on = models.DateTimeField(verbose_name=_("paid on"))
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, related_name='+',
+                                   on_delete=models.SET_NULL, verbose_name=_("recorded by"))
+    emailed_at = models.DateTimeField(null=True, blank=True, verbose_name=_("emailed at"))
+
+    class Meta:
+        verbose_name = _("Receipt")
+        verbose_name_plural = _("Receipts")
+        ordering = ('-paid_on', '-id')
+
+    def __str__(self):
+        return self.number or 'Receipt #{}'.format(self.pk)
+
+    def save(self, *args, **kwargs):
+        """The number is built from the primary key (RCT-<year>-<id>), so it is unique without a lock."""
+        super(Receipt, self).save(*args, **kwargs)
+        if not self.number:
+            self.number = 'RCT-{}-{:05d}'.format(self.paid_on.year, self.pk)
+            super(Receipt, self).save(update_fields=['number'])
+
+
+class ReceiptItem(models.Model):
+    """One line of a receipt: how much was paid towards one boli record."""
+    receipt = models.ForeignKey(Receipt, related_name='items', on_delete=models.CASCADE)
+    record = models.ForeignKey(Record, related_name='receipt_items', null=True, blank=True, on_delete=models.SET_NULL)
+    title = models.CharField(max_length=100, verbose_name=_("boli"))
+    boli_date = models.DateTimeField(null=True, blank=True, verbose_name=_("boli date"))
+    boli_amount = models.IntegerField(verbose_name=_("boli amount"))
+    amount_paid = models.IntegerField(verbose_name=_("paid now"))
+    balance = models.IntegerField(default=0, verbose_name=_("balance after this payment"))
+
+    class Meta:
+        ordering = ('id',)
+
+    def __str__(self):
+        return '{} - {}'.format(self.receipt, self.title)
