@@ -11,6 +11,7 @@ from datetime import date, datetime
 from typing import Any
 
 from django.http import JsonResponse
+from datetime import date as _date_cls
 from django.shortcuts import redirect, render
 
 from mandir.kalyanaks import (

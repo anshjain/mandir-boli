@@ -3,34 +3,23 @@
 {% block title %}{% trans "Contact Us" %}{% endblock %}
 
 {% block extra_css %}
-<style>
-.contact-page { padding: 28px 0 60px; }
-.contact-layout { display: grid; grid-template-columns: 260px 1fr; gap: 20px; align-items: start; }
-.contact-info { background: var(--c-red); color: #fff; border-radius: var(--radius-lg); padding: 24px 20px; }
-.contact-info h2 { font-family: var(--font-head); font-size: 20px; font-weight: 700; margin-bottom: 6px; }
-.contact-info p { font-size: 13px; opacity: .8; margin-bottom: 20px; }
-.c-row { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; font-size: 14px; }
-.c-row:last-child { margin-bottom: 0; }
-.c-icon { width: 32px; height: 32px; border-radius: 6px; background: rgba(255,255,255,.15); display: grid; place-items: center; font-size: 13px; flex-shrink: 0; }
-.page-hd { margin-bottom: 20px; }
-.page-hd h1 { font-family: var(--font-head); font-size: 22px; font-weight: 700; margin-bottom: 3px; }
-.page-hd p { font-size: 13px; color: var(--c-text-3); }
-@media (max-width: 640px) { .contact-layout { grid-template-columns: 1fr; } }
-</style>
+<link rel="stylesheet" href="{% static 'css/contact.css' %}">
 {% endblock %}
 
 {% block main %}
 <div class="container">
 <div class="contact-page" id="contact">
     <div class="contact-layout">
-        <div class="contact-info">
-            <h2>Get in Touch</h2>
-            <p>We'd love to hear your feedback</p>
-            <div class="c-row"><div class="c-icon"><i class="fas fa-map-marker-alt"></i></div><span>Pune, India</span></div>
-            <div class="c-row"><div class="c-icon"><i class="fas fa-phone"></i></div><span>+91 9552105933</span></div>
-            <div class="c-row"><div class="c-icon"><i class="fas fa-envelope"></i></div><span>jain.scs@gmail.com</span></div>
-        </div>
+
+        <!-- Left: info + form -->
         <div>
+            <div class="contact-info mb-16">
+                <h2>Get in Touch</h2>
+                <p>We'd love to hear your feedback</p>
+                <div class="c-row"><div class="c-icon"><i class="fas fa-map-marker-alt"></i></div><span>Pune, India</span></div>
+                <div class="c-row"><div class="c-icon"><i class="fas fa-phone"></i></div><span>+91 9552105933</span></div>
+                <div class="c-row"><div class="c-icon"><i class="fas fa-envelope"></i></div><span>jain.scs@gmail.com</span></div>
+            </div>
             <div class="page-hd">
                 <h1>Send a Message</h1>
                 <p>We'll get back to you as soon as possible</p>
@@ -56,14 +45,100 @@
                         </div>
                         <div class="form-field">
                             <label>Captcha</label>{{ form.captcha }}
-                            {% if form.captcha.errors %}<span style="font-size:11px;color:#b91c1c;">{{ form.captcha.errors.as_text }}</span>{% endif %}
+                            {% if form.captcha.errors %}
+                            <span class="contact-field-error">{{ form.captcha.errors.as_text }}</span>
+                            {% endif %}
                         </div>
                         <button class="btn btn-primary btn-block" type="submit">Send Message</button>
                     </form>
                 </div>
             </div>
         </div>
+
+        <!-- Right: Promotions -->
+        <div class="promo-col">
+            <div class="promo-col-label">Notice Board</div>
+            {% if promotions %}
+                {% for promo in promotions %}
+                <div class="promo-card">
+                    {% if promo.image %}
+                    <div class="promo-card-img-wrap"
+                         onclick="openLightbox('ct-lb-{{ forloop.counter }}')"
+                         title="Click to view full image">
+                        <img src="{{ promo.image.url }}" alt="{{ promo.title }}">
+                        <span class="promo-img-hint">
+                            <i class="fas fa-expand-alt icon-xs"></i> View full
+                        </span>
+                    </div>
+                    <div class="promo-lightbox" id="ct-lb-{{ forloop.counter }}"
+                         onclick="closeLightbox('ct-lb-{{ forloop.counter }}')">
+                        <button class="promo-lightbox-close"
+                                onclick="closeLightbox('ct-lb-{{ forloop.counter }}');event.stopPropagation();">×</button>
+                        <img src="{{ promo.image.url }}" alt="{{ promo.title }}"
+                             onclick="event.stopPropagation();">
+                    </div>
+                    {% endif %}
+                    <div class="promo-body">
+                        <span class="promo-type-badge pb-{{ promo.promo_type }}">
+                            {% if promo.promo_type == 'notice' %}📢 Notice
+                            {% elif promo.promo_type == 'event' %}📅 Event
+                            {% elif promo.promo_type == 'donation' %}🙏 Donation
+                            {% elif promo.promo_type == 'festival' %}🎉 Festival
+                            {% else %}ℹ️ Info{% endif %}
+                        </span>
+                        <div class="promo-title">{{ promo.title }}</div>
+                        <div class="promo-body-text collapsed" id="ct-promo-{{ forloop.counter }}">{{ promo.body }}</div>
+                        <button class="promo-read-more"
+                                onclick="togglePromo('ct-promo-{{ forloop.counter }}', this)">Read more ▾</button>
+                        <div class="promo-actions">
+                            <button class="promo-cta promo-cta-wa"
+                                    onclick="sharePromo(this)"
+                                    data-title="{{ promo.title }}"
+                                    data-body-id="ct-pbody-{{ promo.id }}"
+                                    {% if promo.image %}data-image="{{ promo.image.url }}"{% endif %}>
+                                <i class="fas fa-share-alt"></i>
+                                {% if promo.cta_label %}{{ promo.cta_label }}{% else %}Share Now{% endif %}
+                            </button>
+                        </div>
+                        {# Hidden raw body — avoids unicode encoding #}
+                        <span class="is-hidden" id="ct-pbody-{{ promo.id }}">{{ promo.body }}</span>
+                    </div>
+                </div>
+                {% endfor %}
+            {% else %}
+            <div class="promo-empty">No notices at the moment.</div>
+            {% endif %}
+        </div>
+
     </div>
 </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+{{ block.super }}
+<script>
+function togglePromo(id, btn) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    var collapsed = el.classList.contains('collapsed');
+    el.classList.toggle('collapsed', !collapsed);
+    btn.textContent = collapsed ? 'Show less ▴' : 'Read more ▾';
+}
+function openLightbox(id) {
+    var lb = document.getElementById(id);
+    if (lb) { lb.classList.add('open'); document.body.style.overflow = 'hidden'; }
+}
+function closeLightbox(id) {
+    var lb = document.getElementById(id);
+    if (lb) { lb.classList.remove('open'); document.body.style.overflow = ''; }
+}
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+        document.querySelectorAll('.promo-lightbox.open').forEach(function(lb) {
+            lb.classList.remove('open'); document.body.style.overflow = '';
+        });
+    }
+});
+</script>
 {% endblock %}

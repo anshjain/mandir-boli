@@ -3,44 +3,36 @@
 {% block title %}{% trans "About Us" %}{% endblock %}
 
 {% block extra_css %}
-<style>
-.about-page { padding: 28px 0 60px; max-width: 720px; margin: 0 auto; }
-.about-hero { text-align: center; margin-bottom: 28px; }
-.about-hero .om { font-size: 48px; display: block; margin-bottom: 10px; }
-.about-hero h1 { font-family: var(--font-head); font-size: 32px; font-weight: 700; color: var(--c-text); margin-bottom: 4px; }
-.about-hero p { font-size: 14px; color: var(--c-text-3); }
-.about-section { margin-bottom: 20px; }
-.about-section h2 { font-family: var(--font-head); font-size: 18px; font-weight: 700; color: var(--c-text); margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--c-border); }
-.about-section p { font-size: 14px; color: var(--c-text-2); line-height: 1.75; margin-bottom: 10px; }
-.about-section p:last-child { margin-bottom: 0; }
-em.hl { color: var(--c-red); font-style: normal; font-weight: 600; }
-.founders { display: grid; grid-template-columns: repeat(3,1fr); gap: 16px; margin-top: 4px; }
-.founder { text-align: center; }
-.founder img { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; border: 2px solid var(--c-border); margin-bottom: 6px; }
-.founder p { font-size: 13px; font-weight: 600; color: var(--c-text-2); }
-@media (max-width: 480px) { .founders { grid-template-columns: 1fr 1fr; } }
-</style>
+<link rel="stylesheet" href="{% static 'css/about_us.css' %}">
 {% endblock %}
 
 {% block main %}
 <div class="container">
 <div class="about-page" id="about-us">
+
     <div class="about-hero">
-        <span class="om">ꣽ</span>
+        <span class="jain-sym">ꣽ</span>
         <h1>About Us</h1>
-        <p>PunyaUday Fund — Jai Jinendra</p>
+		<p>Jai Jinendra</p>
     </div>
-    <div class="card" style="margin-bottom:20px;">
-        <div class="card-body">
-            <div class="about-section">
-                <h2>Our Story</h2>
-                <p>PunyaUday fund was established by <em class="hl">{{ mandir.name }}</em> on the day of the 50th <em class="hl">Acharya Shree Vidyasagar</em> Maharaj Diksha Divas (30th June 2018) at Sus Gaon, Pune.</p>
-                <p>The main purpose of this platform is to track funds the temple will receive in future, and to give devotees a convenient way to monitor their donations — avoiding any negligence of funds.</p>
-            </div>
-            <div class="about-section">
-                <h2>How It Works</h2>
-                <p>Search your pending donations using your registered <em class="hl">phone number</em>. All unpaid records will be listed for you.</p>
-                <p>Once fetched, select a record and use the WhatsApp or SMS link to notify the admin. Please mention the mode of payment (<strong>Online</strong> or <strong>Cash</strong>) and if online, the <strong>Transaction ID</strong> to help avoid discrepancies.</p>
+
+    <div class="about-layout">
+
+        <!-- Left: About content -->
+        <div>
+            <div class="card">
+                <div class="card-body">
+                    <div class="about-section mb-20">
+                        <h2>Our Story</h2>
+                        <p>PunyaUday fund was established by <em class="hl">{{ mandir.name }}</em> on the day of the 50th <em class="hl">Acharya Shree Vidyasagar</em> Maharaj Diksha Divas (30th June 2018) at Sus Gaon, Pune.</p>
+                        <p>The main purpose of this platform is to track funds the temple will receive in future, and to give devotees a convenient way to monitor their donations — avoiding any negligence of funds.</p>
+                    </div>
+                    <div class="about-section">
+                        <h2>How It Works</h2>
+                        <p>Search your pending donations using your registered <em class="hl">phone number</em>. All unpaid records will be listed for you.</p>
+                        <p>Once fetched, select a record and use the WhatsApp or SMS link to notify the admin. Please mention the mode of payment (<strong>Online</strong> or <strong>Cash</strong>) and if online, the <strong>Transaction ID</strong> to help avoid discrepancies.</p>
+                    </div>
+                </div>
             </div>
             <!-- <div class="about-section">
                 <h2>Founder Members</h2>
@@ -60,7 +52,93 @@ em.hl { color: var(--c-red); font-style: normal; font-weight: 600; }
                 </div>
             </div> -->
         </div>
+
+        <!-- Right: Promotions -->
+        <div class="about-promo-col">
+            <div class="about-promo-label">Notice Board</div>
+
+            {% if promotions %}
+                {% for promo in promotions %}
+                <div class="promo-card">
+                    {% if promo.image %}
+                    <div class="promo-card-img-wrap"
+                         onclick="openLightbox('ab-lb-{{ forloop.counter }}')"
+                         title="Click to view full image">
+                        <img src="{{ promo.image.url }}" alt="{{ promo.title }}">
+                        <span class="promo-img-hint">
+                            <i class="fas fa-expand-alt icon-xs"></i> View full
+                        </span>
+                    </div>
+                    <div class="promo-lightbox" id="ab-lb-{{ forloop.counter }}"
+                         onclick="closeLightbox('ab-lb-{{ forloop.counter }}')">
+                        <button class="promo-lightbox-close"
+                                onclick="closeLightbox('ab-lb-{{ forloop.counter }}');event.stopPropagation();">×</button>
+                        <img src="{{ promo.image.url }}" alt="{{ promo.title }}"
+                             onclick="event.stopPropagation();">
+                    </div>
+                    {% endif %}
+                    <div class="promo-body">
+                        <span class="promo-type-badge pb-{{ promo.promo_type }}">
+                            {% if promo.promo_type == 'notice' %}📢 Notice
+                            {% elif promo.promo_type == 'event' %}📅 Event
+                            {% elif promo.promo_type == 'donation' %}🙏 Donation
+                            {% elif promo.promo_type == 'festival' %}🎉 Festival
+                            {% else %}ℹ️ Info{% endif %}
+                        </span>
+                        <div class="promo-title">{{ promo.title }}</div>
+                        <div class="promo-body-text collapsed" id="ab-promo-{{ forloop.counter }}">{{ promo.body }}</div>
+                        <button class="promo-read-more"
+                                onclick="togglePromo('ab-promo-{{ forloop.counter }}', this)">Read more ▾</button>
+                        <div class="promo-actions">
+                            <button class="promo-cta promo-cta-wa"
+                                    onclick="sharePromo(this)"
+                                    data-title="{{ promo.title }}"
+                                    data-body-id="ab-pbody-{{ promo.id }}"
+                                    {% if promo.image %}data-image="{{ promo.image.url }}"{% endif %}>
+                                <i class="fas fa-share-alt"></i>
+                                {% if promo.cta_label %}{{ promo.cta_label }}{% else %}Share Now{% endif %}
+                            </button>
+                        </div>
+                        {# Hidden raw body — avoids unicode encoding #}
+                        <span class="is-hidden" id="ab-pbody-{{ promo.id }}">{{ promo.body }}</span>
+
+                    </div>
+                </div>
+                {% endfor %}
+            {% else %}
+            <div class="promo-empty">No notices at the moment.</div>
+            {% endif %}
+        </div>
+
     </div>
 </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+{{ block.super }}
+<script>
+function togglePromo(id, btn) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    var collapsed = el.classList.contains('collapsed');
+    el.classList.toggle('collapsed', !collapsed);
+    btn.textContent = collapsed ? 'Show less ▴' : 'Read more ▾';
+}
+function openLightbox(id) {
+    var lb = document.getElementById(id);
+    if (lb) { lb.classList.add('open'); document.body.style.overflow = 'hidden'; }
+}
+function closeLightbox(id) {
+    var lb = document.getElementById(id);
+    if (lb) { lb.classList.remove('open'); document.body.style.overflow = ''; }
+}
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+        document.querySelectorAll('.promo-lightbox.open').forEach(function(lb) {
+            lb.classList.remove('open'); document.body.style.overflow = '';
+        });
+    }
+});
+</script>
 {% endblock %}

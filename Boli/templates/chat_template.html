@@ -1,31 +1,32 @@
 {% load static i18n %}
-<div class="wa-chat">
-    <div class="wa-chat-header">
-        <div class="wa-chat-avatar">
+
+<div class="wa-card">
+    <div class="wa-head">
+        <div class="wa-avatar">
             {% if mandir.logo %}
                 <img src="{{ mandir.logo.url }}" alt="{{ mandir.name }}">
             {% else %}
-                <img src="{% static 'images/author/mandirji.jpeg' %}" alt="Mandir ji">
+                <i class="fab fa-whatsapp"></i>
             {% endif %}
         </div>
-        <div class="wa-chat-meta">
-            <div class="wa-chat-name">{{ mandir.name }}</div>
-            <div class="wa-chat-status"><span class="wa-dot"></span> Online</div>
+        <div class="wa-head-name">
+            {{ mandir.name }}
+            <span class="wa-head-sub">WhatsApp</span>
         </div>
     </div>
-    <div class="wa-chat-area">
-        <div class="wa-bubble-msg">
-            <div class="wa-bubble-name">{{ mandir.name }}</div>
-            <div class="wa-bubble-text">जय जिनेन्द्र 🙏</div>
-            {% if mandir.whatsapp_message %}
-            <div class="wa-bubble-text">{{ mandir.whatsapp_message | safe }}</div>
-            {% endif %}
-            <div class="wa-bubble-time">now</div>
+
+    <div class="wa-chat">
+        <div class="wa-msg">
+            <div class="wa-msg-name">{{ mandir.name }}</div>
+            <div class="wa-msg-greet">जय जिनेन्द्र</div>
+            <div class="wa-msg-body">{{ mandir.whatsapp_message|default:""|safe }}</div>
         </div>
     </div>
-    <div class="wa-chat-footer">
-        <button type="button" class="wa-start-btn" onclick="Openwhatsapp('+91{{ mandir.whatsapp_number }}')">
-            <i class="fab fa-whatsapp"></i> Start chat on WhatsApp
+
+    <div class="wa-foot">
+        <button type="button" class="wa-start"
+                onclick="Openwhatsapp('+91{{ mandir.whatsapp_number }}')">
+            <i class="fab fa-whatsapp"></i> Start chat
         </button>
     </div>
 </div>
