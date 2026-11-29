@@ -1,0 +1,12 @@
+<div class="gr-row">
+    {% if item.photo %}<img class="gr-avatar" src="{{ item.photo }}" alt="">{% else %}<div class="gr-avatar gr-avatar--initial">{{ item.name|slice:":1"|upper }}</div>{% endif %}
+    <div class="gr-main">
+        <div class="gr-name">{{ item.name }}</div>
+        <div class="gr-what">
+            {% if item.kind == "birthday" %}🎂 Birthday{% else %}💍 Anniversary{% if item.years %} · {{ item.years }} year{{ item.years|pluralize }}{% endif %}{% endif %}
+            · {{ item.on|date:"d M" }}{% if item.days_away %} · in {{ item.days_away }} day{{ item.days_away|pluralize }}{% endif %}
+        </div>
+        <div class="gr-phone">+91 {{ item.phone }}</div>
+    </div>
+    {% if item.whatsapp %}<a class="btn btn-primary gr-send" href="{{ item.whatsapp }}" target="_blank" rel="noopener"><i class="fab fa-whatsapp"></i> WhatsApp</a>{% endif %}
+</div>

@@ -16,7 +16,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from account.models import Account, UserProfile
-from account.utils import MUST_CHANGE_PASSWORD_GROUP, normalize_phone, temporary_password
+from account.utils import normalize_phone, temporary_password
 from mandir.models import BoliChoice, Mandir, Receipt, Record
 
 CAPTCHA = {'captcha_0': 'key', 'captcha_1': 'passed'}   # accepted when CAPTCHA_TEST_MODE is on
@@ -432,65 +432,124 @@ class AdminTests(BaseCase):
         self.assertContains(r, 'Registered')
 
 
+class TemporaryPasswordRuleTests(TestCase):
+    def test_rule_matches_the_agreed_example(self):
+        self.assertEqual(temporary_password('ABCD1928J', '9515535398'), 'AbcdSusJain98')
+
+    def test_first_four_letters_capitalised_then_last_two_digits(self):
+        self.assertEqual(temporary_password('ABCDE1234F', '9876543210'), 'AbcdSusJain10')
+        self.assertEqual(temporary_password('pqrst5678u', '9000000002'), 'PqrsSusJain02')
+        self.assertEqual(temporary_password('  ab cd1234 ', '9876543210'), 'AbcdSusJain10')    # stray spaces are ignored
+
+    def test_no_password_is_made_up_without_a_usable_pan(self):
+        for pan in [None, '', '   ', 'ABC', 'AB1D1234F', '********', '12345']:
+            self.assertIsNone(temporary_password(pan, '9876543210'), pan)
+
+    def test_needs_a_ten_digit_mobile_number(self):
+        for phone in [None, '', '98765', '98765432101', 'abcdefghij']:
+            self.assertIsNone(temporary_password('ABCDE1234F', phone), phone)
+
+
 class CreateDevoteeLoginsCommandTests(BaseCase):
+    PASSWORDS = {'9000000001': 'AbcdSusJain01', '9000000002': 'PqrsSusJain02'}
+
+    def setUp(self):
+        Account.objects.filter(pk=self.acc_a.pk).update(pan_card='ABCDE1234F')
+        Account.objects.filter(pk=self.acc_b.pk).update(pan_card='PQRST5678U')
+
     def run_cmd(self, *args):
         out = StringIO()
         call_command('create_devotee_logins', *args, stdout=out)
         return out.getvalue()
 
-    def must_change(self, username):
-        return User.objects.get(username=username).groups.filter(name=MUST_CHANGE_PASSWORD_GROUP).exists()
-
-    def test_temporary_password_is_last_five_digits_plus_jain(self):
-        self.assertEqual(temporary_password('9876543210'), '43210J@in')
-
-    def test_creates_a_login_for_every_account(self):
+    def test_creates_a_login_for_every_account_with_a_pan(self):
         out = self.run_cmd()
         self.assertIn('Created 2 login(s)', out)
         for phone, name in [('9000000001', 'Asha Jain'), ('9000000002', 'Bharat Shah')]:
             user = User.objects.get(username=phone)
-            self.assertTrue(user.check_password(phone[-5:] + 'J@in'))
+            self.assertTrue(user.check_password(self.PASSWORDS[phone]))
             self.assertEqual((user.first_name, user.is_staff, user.is_superuser), (name, False, False))
-            self.assertTrue(self.must_change(phone))
+
+    def test_devotees_are_not_forced_to_change_the_password(self):
+        self.run_cmd()
+        self.assertEqual(Group.objects.count(), 0)                         # no "must change" flag exists any more
+        r = self.client.post('/accounts/login/', {'username': '9000000001', 'password': 'AbcdSusJain01'}, follow=True)
+        self.assertRedirects(r, reverse('record-list'))                    # straight to their records
+        for url in ['/search/', reverse('about'), '/raise-request/', '/accounts/profile/']:
+            self.assertEqual(self.client.get(url).status_code, 200, url)   # nothing sends them to change the password
+        self.assertContains(self.client.get('/accounts/password/change/'), 'Change password')
+        self.assertNotContains(self.client.get('/accounts/password/change/'), 'temporary password')
+        self.assertIn('Asha pending', self.client.get('/search/').content.decode())
+
+    def test_mobile_number_in_any_format_still_logs_in(self):
+        self.run_cmd()
+        r = self.client.post('/accounts/login/', {'username': '+91 90000 00002', 'password': 'PqrsSusJain02'})
+        self.assertEqual(r.status_code, 302)
+        self.assertIn('_auth_user_id', self.client.session)
+
+    def test_devotee_can_still_change_the_temporary_password(self):
+        self.run_cmd()
+        self.assertTrue(self.client.login(username='9000000001', password='AbcdSusJain01'))
+        r = self.client.post('/accounts/password/change/', {'old_password': 'AbcdSusJain01', 'new_password1': 'Mera@Naya99',
+                                                            'new_password2': 'Mera@Naya99'})
+        self.assertRedirects(r, '/accounts/profile/')
+        self.client.logout()
+        self.assertFalse(self.client.login(username='9000000001', password='AbcdSusJain01'))
+        self.assertTrue(self.client.login(username='9000000001', password='Mera@Naya99'))
+
+    def test_accounts_without_a_usable_pan_are_skipped_and_listed(self):
+        Account.objects.create(phone_number='9000000003', description='No Pan At All')
+        Account.objects.create(phone_number='9000000004', description='Masked', pan_card='********')
+        Account.objects.create(phone_number='9000000005', description='Short', pan_card='AB1')
+        out = self.run_cmd()
+        self.assertIn('Created 2 login(s)', out)
+        for phone in ['9000000003', '9000000004', '9000000005']:
+            self.assertFalse(User.objects.filter(username=phone).exists(), phone)
+            self.assertIn(phone, out)
+        self.assertIn('Skipped 3 account(s) with no usable PAN', out)
+
+    def test_pan_is_taken_from_whichever_duplicate_row_has_one(self):
+        Account.objects.create(phone_number='9000000006', description='First row, no PAN')
+        Account.objects.create(phone_number='9000000006', description='Second row', pan_card='LMNOP1234Q')
+        self.run_cmd()
+        user = User.objects.get(username='9000000006')
+        self.assertTrue(user.check_password('LmnoSusJain06'))
+        self.assertEqual(user.first_name, 'First row')                      # oldest description wins, as before
+        self.assertEqual(User.objects.filter(username='9000000006').count(), 1)
 
     def test_first_name_is_the_first_of_the_listed_names(self):
-        Account.objects.create(phone_number='9000000003', description='  Meena   Jain , Rakesh Jain')
-        Account.objects.create(phone_number='9000000004', description=None)
+        Account.objects.create(phone_number='9000000003', description='  Meena   Jain , Rakesh Jain', pan_card='ABCDE1234F')
         self.run_cmd()
         self.assertEqual(User.objects.get(username='9000000003').first_name, 'Meena Jain')
-        self.assertEqual(User.objects.get(username='9000000004').first_name, '')
 
     def test_existing_logins_are_never_touched_and_rerun_is_safe(self):
         mine = self.make_devotee('9000000001')
-        self.run_cmd()
+        out = self.run_cmd()
         mine.refresh_from_db()
-        self.assertTrue(mine.check_password(PASSWORD))            # still the password they chose
-        self.assertFalse(self.must_change('9000000001'))
-        self.assertIn('Created 0 login(s)', self.run_cmd())        # second run does nothing
-        self.assertEqual(User.objects.filter(username__in=['9000000001', '9000000002']).count(), 2)
+        self.assertTrue(mine.check_password(PASSWORD))                    # still the password they chose
+        self.assertIn('Created 1 login(s)', out)                          # only 9000000002
+        self.assertIn('Already had a login (left untouched): 1', out)
+        self.assertIn('Created 0 login(s)', self.run_cmd())               # second run does nothing
 
-    def test_bad_numbers_skipped_and_duplicate_accounts_get_one_login(self):
-        Account.objects.create(phone_number='12345', description='Too short')
-        Account.objects.create(phone_number='9000000001', description='Duplicate row')
+    def test_bad_phone_numbers_are_skipped(self):
+        Account.objects.create(phone_number='12345', description='Too short', pan_card='ABCDE1234F')
         out = self.run_cmd()
         self.assertFalse(User.objects.filter(username='12345').exists())
-        self.assertEqual(User.objects.filter(username='9000000001').count(), 1)
-        self.assertEqual(User.objects.get(username='9000000001').first_name, 'Asha Jain')   # oldest row wins
         self.assertIn("'12345'", out)
 
     def test_dry_run_changes_nothing(self):
-        users, groups = User.objects.count(), Group.objects.count()
+        users = User.objects.count()
         out = self.run_cmd('--dry-run')
         self.assertIn('Would create 2 login(s)', out)
-        self.assertEqual((User.objects.count(), Group.objects.count()), (users, groups))
+        self.assertEqual(User.objects.count(), users)
 
-    def test_csv_export(self):
+    def test_csv_export_has_the_passwords_to_send_out(self):
         path = os.path.join(tempfile.mkdtemp(), 'logins.csv')
         self.run_cmd('--csv', path)
         with open(path, encoding='utf-8') as handle:
             rows = list(csv.reader(handle))
         self.assertEqual(rows[0], ['mobile', 'name', 'temporary_password'])
-        self.assertIn(['9000000001', 'Asha Jain', '00001J@in'], rows)
+        self.assertIn(['9000000001', 'Asha Jain', 'AbcdSusJain01'], rows)
 
     def test_registering_a_bulk_created_number_says_already_registered(self):
         self.run_cmd()
@@ -499,95 +558,15 @@ class CreateDevoteeLoginsCommandTests(BaseCase):
                                                          'password1': PASSWORD, 'password2': PASSWORD, **CAPTCHA})
         self.assertContains(r, 'already registered')
 
+    def test_old_scheme_is_gone(self):
+        self.run_cmd()
+        self.assertFalse(User.objects.get(username='9000000001').check_password('00001J@in'))
+        self.assertFalse(self.client.login(username='9000000001', password='00001J@in'))
 
-class ForcedPasswordChangeTests(BaseCase):
-    """The journey of a devotee who was given a temporary password."""
-    TEMP = '00001J@in'
-
-    def setUp(self):
-        call_command('create_devotee_logins', stdout=StringIO())
-        self.assertTrue(self.client.login(username='9000000001', password=self.TEMP))
-
-    def test_every_page_sends_them_to_set_a_password(self):
-        for url in ['/search/', '/about/', '/', '/raise-request/', '/accounts/profile/']:
-            r = self.client.get(url)
-            self.assertRedirects(r, '/accounts/password/change/', fetch_redirect_response=False)
-
-    def test_change_password_page_and_logout_stay_available(self):
-        r = self.client.get('/accounts/password/change/')
-        self.assertContains(r, 'Set a new password')
-        self.assertContains(r, 'temporary password')
-        self.assertEqual(self.client.get('/accounts/logout/').status_code, 302)
-        self.assertNotIn('_auth_user_id', self.client.session)
-
-    def test_static_files_are_not_blocked(self):
-        self.assertNotEqual(self.client.get('/static/css/base.css').status_code, 302)
-
-    def test_cannot_keep_the_temporary_password(self):
-        r = self.client.post('/accounts/password/change/', {'old_password': self.TEMP, 'new_password1': self.TEMP, 'new_password2': self.TEMP})
-        self.assertContains(r, 'must be different')
-        self.assertTrue(User.objects.get(username='9000000001').groups.filter(name=MUST_CHANGE_PASSWORD_GROUP).exists())
-
-    def test_after_choosing_a_password_everything_works_and_records_are_theirs(self):
-        r = self.client.post('/accounts/password/change/', {'old_password': self.TEMP, 'new_password1': 'Mera@Naya99', 'new_password2': 'Mera@Naya99'})
-        self.assertRedirects(r, '/accounts/profile/')
-        self.assertFalse(User.objects.get(username='9000000001').groups.filter(name=MUST_CHANGE_PASSWORD_GROUP).exists())
-        r = self.client.get('/search/')
-        self.assertEqual(r.status_code, 200)
-        self.assertContains(r, 'Asha pending')
-        self.assertNotContains(r, 'Bharat secret')
-        # the temporary password no longer works
-        self.client.logout()
-        self.assertFalse(self.client.login(username='9000000001', password=self.TEMP))
-        self.assertTrue(self.client.login(username='9000000001', password='Mera@Naya99'))
-
-    def test_login_form_end_to_end(self):
-        self.client.logout()
-        r = self.client.post('/accounts/login/', {'username': '+91 90000 00001', 'password': self.TEMP}, follow=True)
-        self.assertRedirects(r, '/accounts/password/change/')
-
-    def test_committee_users_are_never_forced(self):
-        self.client.logout()
-        self.login_as('committee')
-        self.assertEqual(self.client.get('/search/').status_code, 200)
-
-
-class DefaultPasswordRuleTests(BaseCase):
-    """Signing in with the default password (last 5 digits + J@in) always forces a new password."""
-
-    def login_form(self, username, password):
-        return self.client.post('/accounts/login/', {'username': username, 'password': password}, follow=True)
-
-    def test_forced_even_when_the_login_was_not_made_by_the_command(self):
-        User.objects.create_user('9000000005', password='00005J@in', first_name='Hand Made')   # no flag set
-        r = self.login_form('9000000005', '00005J@in')
-        self.assertRedirects(r, '/accounts/password/change/')
-        self.assertContains(r, 'Set a new password')
-
-    def test_forced_again_if_an_admin_lifts_the_flag_while_the_default_is_still_in_use(self):
-        call_command('create_devotee_logins', stdout=StringIO())
-        User.objects.get(username='9000000001').groups.clear()
-        self.assertRedirects(self.login_form('9000000001', '00001J@in'), '/accounts/password/change/')
-
-    def test_own_password_is_never_forced(self):
-        self.make_devotee()
-        self.assertRedirects(self.login_form('9000000001', PASSWORD), reverse('record-list'))
-
-    def test_committee_login_is_never_flagged(self):
-        r = self.login_form('committee', PASSWORD)
-        self.assertEqual(r.status_code, 200)
-        self.assertFalse(User.objects.get(username='committee').groups.exists())
-
-    def test_default_password_cannot_be_chosen_when_registering(self):
-        with captcha_test_mode:
-            r = self.client.post('/accounts/register/', {'full_name': 'Asha', 'phone_number': '9700000007',
-                                                         'password1': '00007J@in', 'password2': '00007J@in', **CAPTCHA})
-        self.assertContains(r, 'too easy to guess')
-        self.assertFalse(User.objects.filter(username='9700000007').exists())
-
-    def test_default_password_cannot_be_chosen_when_changing(self):
-        self.make_devotee()
+    def test_logins_flagged_by_the_old_scheme_are_no_longer_held_back(self):
+        """A "Must change password" group left over from the previous version has no effect any more."""
+        user = self.make_devotee('9000000001')
+        user.groups.add(Group.objects.create(name='Must change password'))
         self.login_as('9000000001')
-        r = self.client.post('/accounts/password/change/', {'old_password': PASSWORD, 'new_password1': '00001J@in', 'new_password2': '00001J@in'})
-        self.assertContains(r, 'too easy to guess')
-        self.assertTrue(User.objects.get(username='9000000001').check_password(PASSWORD))
+        for url in ['/search/', reverse('about'), '/accounts/profile/']:
+            self.assertEqual(self.client.get(url).status_code, 200, url)

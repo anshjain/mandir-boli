@@ -80,7 +80,7 @@ function display_model(record_id, amount, date, partial, pan_card) {
 /* Payment form (called by the widgets in PaymentForm): show the reference field for Online / Cheque payments. */
 function payment_md() {
     var mode = document.getElementById('id_payment_mode');
-    var ref = document.getElementById('id_id_details');
+    var ref = document.getElementById('transaction_details');
     if (!mode || !ref) return;
     var needsReference = mode.value === 'Online' || mode.value === 'Cheque';
     ref.style.display = needsReference ? 'block' : 'none';

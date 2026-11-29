@@ -221,7 +221,7 @@ class RecordListView(LoginRequiredMixin, ListView):
     def get_queryset(self):
         user = self.request.user
         if is_devotee(user):
-            return (self.model.objects.filter(account__phone_number=user.username)
+            return (self.model.objects.filter(account__phone_number=user.username, paid=False)
                     .select_related('mandir', 'account', 'title')
                     .prefetch_related('receipt_items__receipt')
                     .order_by('paid', '-boli_date'))

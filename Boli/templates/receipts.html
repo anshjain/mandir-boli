@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% load static i18n %}
+{% block title %}Receipts{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/receipts.css' %}">
+{% endblock %}
+
+{% block main %}
+<div class="container rc-page" id="receipts">
+    <div class="rc-list-head">
+        <h1>{% if is_devotee %}My receipts{% else %}Receipts{% endif %}</h1>
+        <p>{% if is_devotee %}Every payment you have made, ready to download.{% else %}Latest 100 receipts for this temple.{% endif %}</p>
+    </div>
+
+    {% for message in messages %}
+    <div class="msg msg-{{ message.tags }}"><i class="fas fa-info-circle"></i><span>{{ message }}</span></div>
+    {% endfor %}
+
+    {% if is_committee %}
+    <form method="get" action="{% url 'receipt-list' %}" class="rc-search">
+        <input type="text" name="q" value="{{ query }}" placeholder="Search receipt no., name or mobile">
+        <button type="submit" class="btn btn-primary"><i class="fas fa-search"></i> Search</button>
+    </form>
+    {% endif %}
+
+    {% if rows %}
+    <div class="rc-list">
+        {% for row in rows %}
+        <div class="rc-row">
+            <div class="rc-row-main">
+                <a class="rc-row-number" href="{% url 'receipt-detail' row.receipt.number %}">{{ row.receipt.number }}</a>
+                <span class="rc-row-date">{{ row.date }}</span>
+                <div class="rc-row-what">{{ row.titles }}</div>
+                {% if is_committee %}<div class="rc-row-who">{{ row.receipt.paid_by_name }} · +91 {{ row.receipt.phone_number }}</div>{% endif %}
+            </div>
+            <div class="rc-row-side">
+                <strong>₹ {{ row.amount }}</strong>
+                <a class="btn btn-ghost" href="{% url 'receipt-pdf' row.receipt.number %}"><i class="fas fa-download"></i> PDF</a>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="rc-empty">
+        <div class="icon">🙏</div>
+        <p>{% if query %}No receipts match “{{ query }}”.{% else %}No receipts yet. A receipt is created each time a payment is recorded.{% endif %}</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

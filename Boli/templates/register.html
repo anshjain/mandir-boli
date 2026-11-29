@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% load static i18n %}
+{% block title %}{% trans "Create account" %}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/login.css' %}">
+<link rel="stylesheet" href="{% static 'css/account.css' %}">
+{% endblock %}
+
+{% block main %}
+<div class="container auth-page" id="register">
+    <div class="auth-wrap">
+        <div class="login-brand">
+            <div class="logo-circle">
+                {% if mandirs.0.logo %}
+                    <img src="{{ mandirs.0.logo.url }}" alt="{{ mandirs.0.name }}">
+                {% else %}
+                    <span class="om">ꣽ</span>
+                {% endif %}
+            </div>
+            <h2>Create your account</h2>
+            <p>Your mobile number is your username. Use it to see your Boli records.</p>
+        </div>
+
+        {% if form.non_field_errors %}
+        <div class="msg msg-error"><i class="fas fa-exclamation-circle"></i><span>{{ form.non_field_errors.as_text }}</span></div>
+        {% endif %}
+
+        <div class="card">
+            <div class="card-body">
+                <form method="post" action="{% url 'register' %}" novalidate>
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ next }}">
+                    <div class="form-field">
+                        <label for="{{ form.full_name.id_for_label }}">Full name</label>{{ form.full_name }}
+                        {% if form.full_name.errors %}<span class="form-err">{{ form.full_name.errors.as_text }}</span>{% endif %}
+                    </div>
+                    <div class="form-field">
+                        <label for="{{ form.phone_number.id_for_label }}">Mobile number</label>{{ form.phone_number }}
+                        {% if form.phone_number.errors %}<span class="form-err">{{ form.phone_number.errors.as_text }}</span>{% endif %}
+                    </div>
+                    <div class="form-field">
+                        <label for="{{ form.email.id_for_label }}">Email <span class="auth-optional">(optional)</span></label>{{ form.email }}
+                        {% if form.email.errors %}<span class="form-err">{{ form.email.errors.as_text }}</span>{% endif %}
+                    </div>
+                    <div class="form-row">
+                        <div class="form-field">
+                            <label for="{{ form.password1.id_for_label }}">Password</label>{{ form.password1 }}
+                            {% if form.password1.errors %}<span class="form-err">{{ form.password1.errors.as_text }}</span>{% endif %}
+                        </div>
+                        <div class="form-field">
+                            <label for="{{ form.password2.id_for_label }}">Confirm password</label>{{ form.password2 }}
+                            {% if form.password2.errors %}<span class="form-err">{{ form.password2.errors.as_text }}</span>{% endif %}
+                        </div>
+                    </div>
+                    <div class="form-field">
+                        <label>Captcha</label>{{ form.captcha }}
+                        {% if form.captcha.errors %}<span class="form-err">{{ form.captcha.errors.as_text }}</span>{% endif %}
+                    </div>
+                    <button class="btn btn-primary btn-block" type="submit"><i class="fas fa-user-plus"></i> Create account</button>
+                </form>
+            </div>
+        </div>
+        <p class="auth-switch">Already registered? <a href="{% url 'login' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Log in</a></p>
+    </div>
+</div>
+{% endblock %}

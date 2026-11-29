@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Search — Jain Calendar{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/jain_search.css' %}">
+{% endblock %}
+
+{% block main %}
+<div class="container search-page">
+    <div class="page-header">
+        <div class="bcnav">
+            <a href="{% url 'home' %}">Home</a>
+            <span>›</span>
+            <a href="{% url 'jain-calendar' %}">Jain Calendar</a>
+            <span>›</span>
+            <span>Search</span>
+        </div>
+        <h1>Search Calendar</h1>
+        <p>Find Kalyanaks, festivals and observances by name</p>
+        <div class="bcnav-tabs">
+            <a href="{% url 'jain-calendar' %}" class="bcnav-tab">Calendar</a>
+            <a href="{% url 'jain-reminders' %}" class="bcnav-tab">Reminders</a>
+            <a href="{% url 'jain-search' %}" class="bcnav-tab active">Search</a>
+        </div>
+    </div>
+
+    <form action="{% url 'jain-search' %}" method="get" class="search-bar">
+        <input type="text" name="q" value="{{ query }}"
+               placeholder="e.g. Mahavir, Parshvanath, Paryushan, Ashtami…"
+               autofocus>
+        <button class="btn btn-primary" type="submit">
+            <i class="fas fa-search"></i> Search
+        </button>
+    </form>
+
+    {% if query %}
+        <p class="results-header">
+            <strong>{{ results|length }} result{{ results|length|pluralize }}</strong> for "{{ query }}"
+        </p>
+        {% if results %}
+        <div class="results-list">
+            {% for r in results %}
+            <div class="result-row cat-{{ r.category|lower }}">
+                <div class="result-date">
+                    <span class="result-day">{{ r.date|slice:":2" }}</span>
+                    <span class="result-mon">{{ r.date|slice:"3:6" }}</span>
+                    <span class="result-wd">{{ r.weekday|slice:":3" }}</span>
+                </div>
+                <div class="result-body">
+                    <div class="result-name">{{ r.name }}</div>
+                    <div class="result-meta">
+                        <span class="r-tag r-tag-{{ r.category|lower }}">{{ r.category }}</span>
+                        <span class="result-detail">{{ r.detail }}</span>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="no-results">
+            <div class="icon">🔍</div>
+            <p>No results found for "<strong>{{ query }}</strong>". Try a different spelling.</p>
+        </div>
+        {% endif %}
+    {% else %}
+        <div class="suggestions">
+            <p>Try searching for:</p>
+            <div class="sugg-chips">
+                <a href="?q=Mahavir" class="sugg-chip">Mahavir</a>
+                <a href="?q=Parshvanath" class="sugg-chip">Parshvanath</a>
+                <a href="?q=Paryushan" class="sugg-chip">Paryushan</a>
+                <a href="?q=Ashtami" class="sugg-chip">Ashtami</a>
+                <a href="?q=Diwali" class="sugg-chip">Diwali</a>
+                <a href="?q=Rohini" class="sugg-chip">Rohini Vrat</a>
+                <a href="?q=Moksha" class="sugg-chip">Moksha Kalyanak</a>
+                <a href="?q=Janma" class="sugg-chip">Janma Kalyanak</a>
+            </div>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

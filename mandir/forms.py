@@ -123,8 +123,7 @@ class PaymentForm(forms.Form):
     ))
 
     id_details = forms.CharField(required=False, widget=forms.TextInput(
-        attrs={'placeholder': 'Transaction Id / Cheque Number', 'autocomplete': 'off', 'class': 'w3-input w3-border',
-               'style': 'display:none'}
+        attrs={'placeholder': 'Transaction Id / Cheque Number', 'autocomplete': 'off', 'class': 'w3-input w3-border'}
     ))
 
     send_to = forms.EmailField(widget=forms.EmailInput(

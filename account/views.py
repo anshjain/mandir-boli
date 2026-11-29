@@ -3,7 +3,6 @@ from __future__ import unicode_literals
 
 from django.contrib import messages
 from django.contrib.auth import login
-from django.contrib.auth.models import Group
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.views import PasswordChangeView
 from django.db import IntegrityError
@@ -13,9 +12,9 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.generic import FormView, TemplateView
 
 from account import greetings
-from account.forms import DifferentPasswordChangeForm, ProfileForm, RegisterForm
+from account.forms import ProfileForm, RegisterForm
 from account.models import Account, DevoteeProfile
-from account.utils import MUST_CHANGE_PASSWORD_GROUP, get_or_create_account, needs_password_change
+from account.utils import get_or_create_account
 from mandir.access import default_mandir, get_user_mandir, is_committee_user
 
 
@@ -117,20 +116,11 @@ class ProfileView(LoginRequiredMixin, BrandContextMixin, FormView):
 
 class ProfilePasswordChangeView(BrandContextMixin, PasswordChangeView):
     template_name = 'password_change.html'
-    form_class = DifferentPasswordChangeForm
     success_url = reverse_lazy('profile')
 
-    def get_context_data(self, **kwargs):
-        context = super(ProfilePasswordChangeView, self).get_context_data(**kwargs)
-        context['must_change'] = needs_password_change(self.request.user)
-        return context
-
     def form_valid(self, form):
-        response = super(ProfilePasswordChangeView, self).form_valid(form)
-        # the temporary password is gone: lift the "must change" flag
-        self.request.user.groups.remove(*Group.objects.filter(name=MUST_CHANGE_PASSWORD_GROUP))
         messages.success(self.request, 'Your password has been changed.')
-        return response
+        return super(ProfilePasswordChangeView, self).form_valid(form)
 
 
 class GreetingsView(LoginRequiredMixin, BrandContextMixin, TemplateView):

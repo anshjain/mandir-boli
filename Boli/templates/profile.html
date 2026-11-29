@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% load static i18n %}
+{% block title %}{% trans "My profile" %}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/account.css' %}">
+{% endblock %}
+
+{% block extra_js %}{{ block.super }}<script src="{% static 'js/profile.js' %}"></script>{% endblock %}
+
+{% block main %}
+<div class="container auth-page" id="profile">
+    <div class="auth-wrap">
+        <div class="profile-head">
+            <div id="photo-initial" class="profile-avatar"{% if profile.photo %} hidden{% endif %}>{{ request.user.first_name|default:"?"|slice:":1"|upper }}</div>
+            <img id="photo-preview" class="profile-avatar profile-avatar--photo" alt="Your photo"{% if profile.photo %} src="{{ profile.photo.url }}"{% else %} hidden{% endif %}>
+            <div>
+                <h1>{{ request.user.first_name|default:"My profile" }}</h1>
+                <p>+91 {{ phone_number }}</p>
+            </div>
+        </div>
+
+        {% for message in messages %}
+        <div class="msg msg-{{ message.tags }}"><i class="fas fa-check-circle"></i><span>{{ message }}</span></div>
+        {% endfor %}
+
+        <div class="card">
+            <div class="card-body">
+                <form method="post" action="{% url 'profile' %}" enctype="multipart/form-data" novalidate>
+                    {% csrf_token %}
+                    <div class="form-field">
+                        <label>Mobile number</label>
+                        <input type="text" value="{{ phone_number }}" readonly>
+                        <span class="profile-hint">Your mobile number is your username and cannot be changed.</span>
+                    </div>
+                    <div class="form-field">
+                        <label for="{{ form.full_name.id_for_label }}">Full name</label>{{ form.full_name }}
+                        {% if form.full_name.errors %}<span class="form-err">{{ form.full_name.errors.as_text }}</span>{% endif %}
+                    </div>
+                    <div class="form-field">
+                        <label for="{{ form.email.id_for_label }}">Email</label>{{ form.email }}
+                        {% if form.email.errors %}<span class="form-err">{{ form.email.errors.as_text }}</span>{% endif %}
+                    </div>
+                    <div class="form-field">
+                        <label for="{{ form.pan_card.id_for_label }}">PAN card</label>{{ form.pan_card }}
+                        {% if form.pan_card.errors %}<span class="form-err">{{ form.pan_card.errors.as_text }}</span>{% endif %}
+                        <span class="profile-hint">Needed for a donation receipt. Saved against your records.</span>
+                    </div>
+
+                    <h2 class="profile-section">About you <span>(optional)</span></h2>
+                    <p class="profile-consent">Share your birthday and anniversary and the temple will send you greetings. We use these details only for that, and never share them. You can change or remove them here at any time.</p>
+
+                    <div class="form-field">
+                        <label for="{{ form.photo.id_for_label }}">Profile photo</label>{{ form.photo }}
+                        {% if form.photo.errors %}<span class="form-err">{{ form.photo.errors.as_text }}</span>{% endif %}
+                        {% if profile.photo %}
+                        <label class="profile-check"><input type="checkbox" name="remove_photo" id="id_remove_photo"> Remove my photo</label>
+                        {% endif %}
+                        <span class="profile-hint">JPEG, PNG or WebP, up to 5 MB. It is cropped to a square.</span>
+                    </div>
+                    <div class="form-field">
+                        <label for="{{ form.date_of_birth.id_for_label }}">Date of birth</label>{{ form.date_of_birth }}
+                        {% if form.date_of_birth.errors %}<span class="form-err">{{ form.date_of_birth.errors.as_text }}</span>{% endif %}
+                    </div>
+                    <label class="profile-check">{{ form.is_married }} I am married</label>
+                    <div class="form-field" id="anniversary-row"{% if not form.is_married.value %} hidden{% endif %}>
+                        <label for="{{ form.anniversary.id_for_label }}">Marriage anniversary</label>{{ form.anniversary }}
+                        {% if form.anniversary.errors %}<span class="form-err">{{ form.anniversary.errors.as_text }}</span>{% endif %}
+                    </div>
+                    <button class="btn btn-primary btn-block" type="submit"><i class="fas fa-save"></i> Save changes</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="profile-links">
+            <a href="{% url 'record-list' %}" class="btn btn-ghost"><i class="fas fa-list"></i> My records</a>
+            <a href="{% url 'password-change' %}" class="btn btn-ghost"><i class="fas fa-key"></i> Change password</a>
+        </div>
+    </div>
+</div>
+{% endblock %}

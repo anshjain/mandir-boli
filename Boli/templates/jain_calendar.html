@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Jain Calendar — {{ month_name }} {{ year }}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/jain_calendar.css' %}">
+{% endblock %}
+
+{% block main %}
+<div class="container jcal-page">
+
+    <div class="bcnav">
+        <a href="{% url 'home' %}">Home</a>
+        <span class="bcnav-sep">›</span>
+        <span>Jain Calendar</span>
+    </div>
+    <h1 class="jcal-h1">Jain Calendar {{ year }}</h1>
+    <p class="jcal-sub">Tirthankar Kalyanaks · Parv Tithis · Festivals & Vrats</p>
+
+    <div class="jcal-tabs">
+        <a href="{% url 'jain-calendar' %}" class="jcal-tab active">Calendar</a>
+        <a href="{% url 'jain-reminders' %}" class="jcal-tab">Reminders</a>
+        <a href="{% url 'jain-search' %}" class="jcal-tab">Search</a>
+    </div>
+
+    <div class="today-bar">
+        <span class="lbl">TODAY</span>
+        <span class="val">{{ today_str }} · {{ today_weekday }}</span>
+        <span class="sep">|</span>
+        <span class="stat">Tithi: <strong>{{ today_tithi }}</strong></span>
+        <span class="sep">|</span>
+        <span class="stat"><i class="fas fa-sun icon-sun"></i><strong>{{ today_sunrise }}</strong></span>
+        <span class="stat"><i class="fas fa-moon icon-moon"></i><strong>{{ today_sunset }}</strong></span>
+        {% for ev in today_events %}
+        <span class="today-event-badge tb-{{ ev.type }}">{{ ev.label }}</span>
+        {% endfor %}
+    </div>
+
+    <div class="month-nav">
+        <a class="month-nav-btn" href="{% url 'jain-calendar' %}?year={{ prev_year }}&month={{ prev_month }}">
+            <i class="fas fa-chevron-left"></i> <span>{{ prev_month_name }}</span>
+        </a>
+        <div>
+            <div class="month-title">
+                <form class="cal-inline-form" method="get" action="{% url 'jain-calendar' %}">
+                    <select name="month" onchange="this.form.submit()">
+                        <option value="1"  {% if month == 1  %}selected{% endif %}>January</option>
+                        <option value="2"  {% if month == 2  %}selected{% endif %}>February</option>
+                        <option value="3"  {% if month == 3  %}selected{% endif %}>March</option>
+                        <option value="4"  {% if month == 4  %}selected{% endif %}>April</option>
+                        <option value="5"  {% if month == 5  %}selected{% endif %}>May</option>
+                        <option value="6"  {% if month == 6  %}selected{% endif %}>June</option>
+                        <option value="7"  {% if month == 7  %}selected{% endif %}>July</option>
+                        <option value="8"  {% if month == 8  %}selected{% endif %}>August</option>
+                        <option value="9"  {% if month == 9  %}selected{% endif %}>September</option>
+                        <option value="10" {% if month == 10 %}selected{% endif %}>October</option>
+                        <option value="11" {% if month == 11 %}selected{% endif %}>November</option>
+                        <option value="12" {% if month == 12 %}selected{% endif %}>December</option>
+                    </select>
+                    <input type="hidden" name="year" value="{{ year }}">
+                </form>
+                {{ year }}
+            </div>
+            <div class="month-counts">
+                <span class="month-count"><span class="dot dot-k"></span> {{ kalyanaks|length }} Kalyanaks</span>
+                <span class="month-count"><span class="dot dot-p"></span> {{ parv_tithis|length }} Parv</span>
+                <span class="month-count"><span class="dot dot-f"></span> {{ festivals|length }} Festivals</span>
+            </div>
+        </div>
+        <a class="month-nav-btn" href="{% url 'jain-calendar' %}?year={{ next_year }}&month={{ next_month }}">
+            <span>{{ next_month_name }}</span> <i class="fas fa-chevron-right"></i>
+        </a>
+    </div>
+
+    <div class="cal-layout">
+        <div class="cal-grid-card">
+            <div class="cal-wd-row">
+                {% for h in weekday_headers %}<div class="cal-wd">{{ h }}</div>{% endfor %}
+            </div>
+            <div class="cal-body">
+                {% for week in calendar_grid %}
+                    {% for cell in week %}
+                    {% if cell.empty %}
+                        <div class="cal-cell cal-empty"></div>
+                    {% else %}
+                        <div class="cal-cell
+                            {% if cell.is_today %}cal-today{% endif %}
+                            {% if cell.has_kalyanak %}has-k{% endif %}
+                            {% if cell.has_parv %}has-p{% endif %}
+                            {% if cell.has_festival %}has-f{% endif %}"
+                            title="{% for e in cell.events %}{{ e.label }}{% if not forloop.last %} · {% endif %}{% endfor %}">
+                            <span class="cal-day-num">{{ cell.day }}</span>
+                            <div class="cal-dots">
+                                {% if cell.has_kalyanak %}<span class="dot dot-k"></span>{% endif %}
+                                {% if cell.has_parv %}<span class="dot dot-p"></span>{% endif %}
+                                {% if cell.has_festival %}<span class="dot dot-f"></span>{% endif %}
+                            </div>
+                        </div>
+                    {% endif %}
+                    {% endfor %}
+                {% endfor %}
+            </div>
+        </div>
+
+        <aside class="sidebar">
+            <div class="sidebar-section">
+                <div class="sidebar-head">
+                    <span class="swatch k"></span>
+                    <h3>Kalyanaks</h3>
+                    <span class="count">{{ kalyanaks|length }}</span>
+                </div>
+                {% if kalyanaks %}{% for k in kalyanaks %}
+                <div class="s-item">
+                    <div class="s-date">
+                        <div class="s-day k">{{ k.day }}</div>
+                        <div class="s-wd">{{ k.weekday|slice:":3"|upper }}</div>
+                    </div>
+                    <div class="s-body">
+                        <div class="s-name">{{ k.tirthankar }}</div>
+                        <div class="s-tag k">{{ k.kalyanak_label }}</div>
+                    </div>
+                </div>
+                {% endfor %}{% else %}
+                <div class="s-empty">No Kalyanaks this month</div>
+                {% endif %}
+            </div>
+
+            <div class="sidebar-section">
+                <div class="sidebar-head">
+                    <span class="swatch p"></span>
+                    <h3>Parv Tithis</h3>
+                    <span class="count">{{ parv_tithis|length }}</span>
+                </div>
+                {% if parv_tithis %}{% for t in parv_tithis %}
+                <div class="s-item">
+                    <div class="s-date">
+                        <div class="s-day p">{{ t.day }}</div>
+                        <div class="s-wd">{{ t.weekday|slice:":3"|upper }}</div>
+                    </div>
+                    <div class="s-body">
+                        <div class="s-name">{{ t.tithi }}</div>
+                        <div class="s-tag p">{% if t.is_ashtami %}Ashtami{% else %}Chaturdashi{% endif %}</div>
+                    </div>
+                </div>
+                {% endfor %}{% else %}
+                <div class="s-empty">No Parv Tithis this month</div>
+                {% endif %}
+            </div>
+
+            <div class="sidebar-section">
+                <div class="sidebar-head">
+                    <span class="swatch f"></span>
+                    <h3>Festivals</h3>
+                    <span class="count">{{ festivals|length }}</span>
+                </div>
+                {% if festivals %}{% for f in festivals %}
+                <div class="s-item">
+                    <div class="s-date">
+                        <div class="s-day f">{{ f.day }}</div>
+                        <div class="s-wd">{{ f.weekday|slice:":3"|upper }}</div>
+                    </div>
+                    <div class="s-body">
+                        <div class="s-name">{{ f.name }}</div>
+                        <div class="s-tag f">{{ f.type|title }}</div>
+                    </div>
+                </div>
+                {% endfor %}{% else %}
+                <div class="s-empty">No festivals this month</div>
+                {% endif %}
+            </div>
+
+            <a href="{% url 'jain-reminders' %}" class="reminder-cta">
+                <i class="fas fa-bell bell"></i>
+                <span>Get WhatsApp reminders</span>
+                <i class="fas fa-arrow-right arrow"></i>
+            </a>
+        </aside>
+    </div>
+</div>
+{% endblock %}
+

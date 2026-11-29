@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% load static i18n %}
+{% block title %}Receipt {{ number }}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/receipts.css' %}">
+{% endblock %}
+
+{% block main %}
+<div class="container rc-page" id="receipt">
+    {% for message in messages %}
+    <div class="msg msg-{{ message.tags }}"><i class="fas fa-info-circle"></i><span>{{ message }}</span></div>
+    {% endfor %}
+
+    <div class="rc-actions">
+        <a href="{% url 'receipt-pdf' number %}" class="btn btn-primary"><i class="fas fa-download"></i> Download PDF</a>
+        <a href="{% url 'receipt-pdf' number %}?inline=1" class="btn btn-ghost" target="_blank" rel="noopener"><i class="fas fa-eye"></i> View</a>
+        {% if email_to %}
+        <form method="post" action="{% url 'receipt-email' number %}" class="rc-inline-form">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-ghost"><i class="fas fa-envelope"></i> Email me a copy</button>
+        </form>
+        {% endif %}
+        <a href="{% url 'record-list' %}{% if is_committee %}?phone_number={{ phone }}{% endif %}#record" class="btn btn-ghost"><i class="fas fa-arrow-left"></i> Back to records</a>
+    </div>
+    {% if email_to %}<p class="rc-hint">A copy goes to {{ email_to }}.</p>{% endif %}
+
+    <article class="rc-card">
+        <header class="rc-head">
+            {% if mandirs.0.logo %}<img class="rc-logo" src="{{ mandirs.0.logo.url }}" alt="">{% endif %}
+            <div>
+                <h1>{{ mandir_name }}</h1>
+                <p>{{ mandir_place }}{% if mandir_phone %} · Ph: {{ mandir_phone }}{% endif %}{% if mandir_email %} · {{ mandir_email }}{% endif %}</p>
+            </div>
+        </header>
+        <div class="rc-title">PAYMENT RECEIPT &nbsp;|&nbsp; भुगतान रसीद</div>
+
+        <div class="rc-meta">
+            <div><span>Receipt No.</span><strong>{{ number }}</strong></div>
+            <div><span>Date</span><strong>{{ date }}, {{ time }}</strong></div>
+        </div>
+
+        <dl class="rc-fields">
+            <dt>Received from</dt><dd>{{ name }}</dd>
+            <dt>Mobile</dt><dd>+91 {{ phone }}</dd>
+            {% if email %}<dt>Email</dt><dd>{{ email }}</dd>{% endif %}
+            {% if pan %}<dt>PAN</dt><dd>{{ pan }}</dd>{% endif %}
+        </dl>
+
+        <div class="rc-table-wrap">
+            <table class="rc-table">
+                <thead><tr><th class="rc-hide-sm">#</th><th>Boli / बोली</th><th class="rc-hide-sm">Boli date</th><th class="num rc-hide-sm">Boli amount</th><th class="num">Paid now</th><th class="num">Balance</th></tr></thead>
+                <tbody>
+                {% for item in items %}
+                <tr>
+                    <td class="rc-hide-sm">{{ forloop.counter }}</td>
+                    <td>{{ item.title }}</td>
+                    <td class="rc-hide-sm">{{ item.boli_date }}</td>
+                    <td class="num rc-hide-sm">₹ {{ item.boli_amount_display }}</td>
+                    <td class="num">₹ {{ item.paid_display }}</td>
+                    <td class="num">{% if item.balance %}₹ {{ item.balance_display }}{% else %}-{% endif %}</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="rc-total">
+            <div class="rc-total-row"><span>Total received / कुल प्राप्त राशि</span><strong>₹ {{ total_display }}</strong></div>
+            <div class="rc-words">{{ in_words }}</div>
+        </div>
+
+        <dl class="rc-fields">
+            {% if mode %}<dt>Payment mode</dt><dd>{{ mode }}</dd>{% endif %}
+            {% if reference %}<dt>Reference</dt><dd>{{ reference }}</dd>{% endif %}
+            {% if remark %}<dt>Remark</dt><dd>{{ remark }}</dd>{% endif %}
+        </dl>
+
+        <footer class="rc-foot">
+            <p class="rc-thanks">जय जिनेन्द्र! आपके सहयोग के लिए हार्दिक धन्यवाद।</p>
+            {% if committee_name %}<p class="rc-committee">{{ committee_name }}</p>{% endif %}
+            <p>This is a computer-generated receipt and does not need a signature. Payment details are as reported at the time of payment and are subject to verification by the committee.</p>
+        </footer>
+    </article>
+</div>
+{% endblock %}
