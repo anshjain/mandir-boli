@@ -63,7 +63,11 @@
             {% if is_devotee %}
                 <a href="{% url 'profile' %}" class="nav-link {% if '/accounts/profile' in request.path %}active{% endif %}">Profile</a>
             {% endif %}
-            <a href="{% url 'logout' %}" class="nav-link">Logout</a>
+            <!-- <a href="{% url 'logout' %}" class="nav-link">Logout</a> -->
+			<a href="#" onclick="submitLogout(); return false;" class="nav-link">Logout</a>
+			<form id="logoutForm" method="POST" action="{% url 'logout' %}">
+				{% csrf_token %}
+			</form>
         {% else %}
             <a href="{% url 'raise-request' %}#entry" class="nav-link">+ Add</a>
             <a href="{% url 'about' %}" class="nav-link">About</a>
@@ -213,6 +217,9 @@
         var map = new google.maps.Map(el,{center:loc,zoom:14,scrollwheel:false,draggable:false,mapTypeId:google.maps.MapTypeId.ROADMAP});
         new google.maps.Marker({position:loc,map:map});
     }
+	function submitLogout() {
+		document.getElementById('logoutForm').submit();
+	}
 </script>
 <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDb82Qph6YtEFs9VRyfQk3BgDib5YaGsfk&callback=initialize" async defer></script>
 {% block extra_js %}<script src="https://ajax.googleapis.com/ajax/libs/jquery/3.3.1/jquery.min.js"></script>{% endblock %}
