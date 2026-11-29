@@ -441,13 +441,15 @@ class TemporaryPasswordRuleTests(TestCase):
         self.assertEqual(temporary_password('pqrst5678u', '9000000002'), 'PqrsSusJain02')
         self.assertEqual(temporary_password('  ab cd1234 ', '9876543210'), 'AbcdSusJain10')    # stray spaces are ignored
 
-    def test_no_password_is_made_up_without_a_usable_pan(self):
+    def test_without_a_usable_pan_the_first_four_digits_of_the_mobile_are_used(self):
+        self.assertEqual(temporary_password(None, '9515535398'), '9515SusJain98')
         for pan in [None, '', '   ', 'ABC', 'AB1D1234F', '********', '12345']:
-            self.assertIsNone(temporary_password(pan, '9876543210'), pan)
+            self.assertEqual(temporary_password(pan, '9876543210'), '9876SusJain10', pan)
 
     def test_needs_a_ten_digit_mobile_number(self):
         for phone in [None, '', '98765', '98765432101', 'abcdefghij']:
             self.assertIsNone(temporary_password('ABCDE1234F', phone), phone)
+            self.assertIsNone(temporary_password(None, phone), phone)
 
 
 class CreateDevoteeLoginsCommandTests(BaseCase):
@@ -497,16 +499,36 @@ class CreateDevoteeLoginsCommandTests(BaseCase):
         self.assertFalse(self.client.login(username='9000000001', password='AbcdSusJain01'))
         self.assertTrue(self.client.login(username='9000000001', password='Mera@Naya99'))
 
-    def test_accounts_without_a_usable_pan_are_skipped_and_listed(self):
+    def test_accounts_without_a_usable_pan_use_the_first_four_digits_of_the_mobile(self):
         Account.objects.create(phone_number='9000000003', description='No Pan At All')
         Account.objects.create(phone_number='9000000004', description='Masked', pan_card='********')
         Account.objects.create(phone_number='9000000005', description='Short', pan_card='AB1')
         out = self.run_cmd()
-        self.assertIn('Created 2 login(s)', out)
+        self.assertIn('Created 5 login(s)', out)                           # nobody is skipped any more
         for phone in ['9000000003', '9000000004', '9000000005']:
-            self.assertFalse(User.objects.filter(username=phone).exists(), phone)
-            self.assertIn(phone, out)
-        self.assertIn('Skipped 3 account(s) with no usable PAN', out)
+            user = User.objects.get(username=phone)
+            self.assertTrue(user.check_password('9000SusJain' + phone[-2:]), phone)
+            self.assertIn(phone, out)                                      # listed so the committee knows who they are
+        self.assertIn('3 of these have no usable PAN', out)
+        # the accounts that do have a PAN are unaffected
+        self.assertTrue(User.objects.get(username='9000000001').check_password('AbcdSusJain01'))
+
+    def test_the_summary_is_quiet_when_every_account_has_a_pan(self):
+        self.assertNotIn('no usable PAN', self.run_cmd())
+
+    def test_mobile_based_login_works_like_any_other(self):
+        Account.objects.create(phone_number='9515535398', description='No Pan', pan_card=None)
+        self.run_cmd()
+        r = self.client.post('/accounts/login/', {'username': '9515535398', 'password': '9515SusJain98'}, follow=True)
+        self.assertRedirects(r, reverse('record-list'))
+        self.assertEqual(self.client.get('/accounts/profile/').status_code, 200)       # and nothing forces a change
+
+    def test_duplicate_rows_without_any_pan_fall_back_to_the_mobile(self):
+        Account.objects.create(phone_number='9000000007', description='Row one')
+        Account.objects.create(phone_number='9000000007', description='Row two')
+        self.run_cmd()
+        self.assertTrue(User.objects.get(username='9000000007').check_password('9000SusJain07'))
+        self.assertEqual(User.objects.filter(username='9000000007').count(), 1)
 
     def test_pan_is_taken_from_whichever_duplicate_row_has_one(self):
         Account.objects.create(phone_number='9000000006', description='First row, no PAN')
@@ -550,6 +572,7 @@ class CreateDevoteeLoginsCommandTests(BaseCase):
             rows = list(csv.reader(handle))
         self.assertEqual(rows[0], ['mobile', 'name', 'temporary_password'])
         self.assertIn(['9000000001', 'Asha Jain', 'AbcdSusJain01'], rows)
+        self.assertEqual(len(rows), 3)                                    # header + the two accounts
 
     def test_registering_a_bulk_created_number_says_already_registered(self):
         self.run_cmd()

@@ -38,6 +38,12 @@ def get_or_create_account(phone, description=None):
     return account
 
 
+def pan_prefix(pan):
+    """The first four letters of a PAN with the first one capital ("ABCD1928J" -> "Abcd"), or None if unusable."""
+    pan = re.sub(r'[^A-Za-z0-9]', '', pan or '')
+    return pan[:4].capitalize() if PAN_PREFIX.match(pan) else None
+
+
 def temporary_password(pan, phone):
     """
     Temporary password for a bulk-created login: the first four letters of the PAN (first letter capital),
@@ -45,10 +51,13 @@ def temporary_password(pan, phone):
 
         PAN ABCD1928J, mobile 9515535398  ->  AbcdSusJain98
 
-    Returns None when the account has no usable PAN (it must start with four letters) or the mobile number is
-    not 10 digits, so no weak password is ever made up.
+    An account with no usable PAN (it must start with four letters) uses the first four digits of the mobile
+    number in place of the PAN letters:
+
+        no PAN,        mobile 9515535398  ->  9515SusJain98
+
+    Returns None only when the mobile number is not 10 digits.
     """
-    pan = re.sub(r'[^A-Za-z0-9]', '', pan or '')
-    if not PAN_PREFIX.match(pan) or not re.fullmatch(r'\d{10}', phone or ''):
+    if not re.fullmatch(r'\d{10}', phone or ''):
         return None
-    return pan[:4].capitalize() + TEMP_PASSWORD_WORD + phone[-2:]
+    return (pan_prefix(pan) or phone[:4]) + TEMP_PASSWORD_WORD + phone[-2:]

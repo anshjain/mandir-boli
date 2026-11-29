@@ -12,13 +12,16 @@ digits of the number.
 
     PAN ABCD1928J, mobile 9515535398  ->  AbcdSusJain98
 
-Accounts without a usable PAN (it must start with four letters) are skipped and listed, rather than being
-given a weaker password: those devotees can register themselves, or you can add the PAN in the admin and run
-the command again.  Existing users are never touched, so the command is safe to run again whenever new accounts
-have been added.
+An account with no usable PAN (it must start with four letters) uses the first four digits of the mobile
+number in place of the PAN letters:
+
+    no PAN,        mobile 9515535398  ->  9515SusJain98
+
+Existing users are never touched, so the command is safe to run again whenever new accounts have been added.
 
 Devotees are NOT forced to change the temporary password, so please ask them to change it from
-Profile > Change password.
+Profile > Change password.  A password built from the mobile number alone can be worked out by anyone who
+knows the number.
 """
 import csv
 import re
@@ -28,7 +31,7 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 
 from account.models import Account
-from account.utils import temporary_password
+from account.utils import pan_prefix, temporary_password
 
 PHONE = re.compile(r'^\d{10}$')
 
@@ -65,19 +68,17 @@ class Command(BaseCommand):
             entry = phones.setdefault(phone, {'description': None, 'pan': None})
             if not entry['description']:
                 entry['description'] = account.description
-            if not entry['pan'] and temporary_password(account.pan_card, phone):
+            if not entry['pan'] and pan_prefix(account.pan_card):
                 entry['pan'] = account.pan_card
 
         existing = set(User.objects.values_list('username', flat=True))
-        todo, without_pan = [], []
+        todo, mobile_based = [], []
         for phone, entry in phones.items():
             if phone in existing:
                 continue
-            password = temporary_password(entry['pan'], phone)
-            if password is None:
-                without_pan.append(phone)
-            else:
-                todo.append((phone, entry['description'], password))
+            todo.append((phone, entry['description'], temporary_password(entry['pan'], phone)))
+            if not pan_prefix(entry['pan']):
+                mobile_based.append(phone)
 
         created = []
         if todo and not dry_run:
@@ -99,18 +100,19 @@ class Command(BaseCommand):
         verb = 'Would create' if dry_run else 'Created'
         self.stdout.write(self.style.SUCCESS('{} {} login(s).'.format(verb, len(todo))))
         self.stdout.write('Already had a login (left untouched): {}'.format(sum(1 for p in phones if p in existing)))
-        if without_pan:
+        if mobile_based:
             self.stdout.write(self.style.WARNING(
-                'Skipped {} account(s) with no usable PAN (needs four letters first): {}'.format(
-                    len(without_pan), shorten(without_pan))))
-            self.stdout.write('  They can register themselves, or add the PAN in the admin and run this again.')
+                '{} of these have no usable PAN, so their password uses the first 4 digits of the mobile number '
+                'instead (anyone who knows the number can work it out): {}'.format(
+                    len(mobile_based), shorten(mobile_based))))
         if invalid:
             self.stdout.write(self.style.WARNING(
                 'Skipped {} account(s) whose phone number is not exactly 10 digits: {}'.format(
                     len(invalid), shorten(invalid))))
         if todo and not dry_run:
-            self.stdout.write('Temporary password = first 4 letters of the PAN (first letter capital) + "SusJain" '
-                              '+ last 2 digits of the mobile number (e.g. AbcdSusJain98).')
+            self.stdout.write('Temporary password = first 4 letters of the PAN (first letter capital), or the first 4 '
+                              'digits of the mobile number if there is no PAN, + "SusJain" + last 2 digits of the '
+                              'mobile number (e.g. AbcdSusJain98 / 9515SusJain98).')
             self.stdout.write('Devotees are not forced to change it: ask them to use Profile > Change password.')
             if options['csv']:
                 self.stdout.write('Saved the new logins to {}'.format(options['csv']))
