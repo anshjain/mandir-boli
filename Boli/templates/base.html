@@ -72,7 +72,7 @@
             <a href="{% url 'raise-request' %}#entry" class="nav-link">+ Add</a>
             <a href="{% url 'about' %}" class="nav-link">About</a>
             <a href="{% url 'contact-us' %}" class="nav-link">Contact</a>
-            <a href="{% url 'register' %}" class="nav-link {% if '/accounts/register' in request.path %}active{% endif %}">Register</a>
+            <!-- <a href="{% url 'register' %}" class="nav-link {% if '/accounts/register' in request.path %}active{% endif %}">Register</a> -->
             <a href="{% url 'login' %}" class="nav-link {% if '/accounts/login' in request.path %}active{% endif %}">Login</a>
         {% endif %}
     </div>
@@ -107,7 +107,7 @@
         <a href="{% url 'raise-request' %}#entry" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-plus"></i> Add Request</a>
         <a href="{% url 'profile' %}" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-user"></i> My Profile</a>
         {% else %}
-        <a href="{% url 'add-record' %}#entry" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-plus"></i> Add Record</a>
+			<a href="{% url 'add-record' %}#entry" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-plus"></i> Add Record</a>
         {% endif %}
         {% if request.user.is_staff and not request.user.is_superuser %}
             <a href="{% url 'admin:index' %}" class="drawer-link" target="_blank"><i class="fas fa-cog"></i> Admin</a>
@@ -117,14 +117,18 @@
         <a href="{% url 'about' %}" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-info-circle"></i> About</a>
         <a href="{% url 'return' %}" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-undo"></i> Return Policy</a>
         <a href="{% url 'contact-us' %}" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-envelope"></i> Contact</a>
-        <a href="{% url 'logout' %}" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-sign-out-alt"></i> Logout</a>
+        <!-- <a href="{% url 'logout' %}" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-sign-out-alt"></i> Logout</a> -->
+		<a href="#" onclick="submitLogout(); return false;" class="drawer-link"><i class="fas fa-sign-out-alt"></i> Logout</a>
+		<form id="logoutForm" method="POST" action="{% url 'logout' %}">
+			{% csrf_token %}
+		</form>
     {% else %}
         <a href="{% url 'raise-request' %}#entry" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-plus"></i> Add Request</a>
         <a href="{% url 'about' %}" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-info-circle"></i> About</a>
         <a href="{% url 'return' %}" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-undo"></i> Return Policy</a>
         <a href="{% url 'contact-us' %}" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-envelope"></i> Contact</a>
         <a href="{% url 'login' %}" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-sign-in-alt"></i> Login</a>
-        <a href="{% url 'register' %}" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-user-plus"></i> Register</a>
+        <!-- <a href="{% url 'register' %}" class="drawer-link" onclick="closeDrawer()"><i class="fas fa-user-plus"></i> Register</a> -->
     {% endif %}
 </div>
 
@@ -148,7 +152,7 @@
     {% endif %}
 
     {% block main %}{% endblock %}
-
+	<div>&nbsp;</div>
     <div id="googleMap"></div>
 </div>
 
